@@ -17,6 +17,8 @@ import { ConnectionService } from "../index";
 export class SqlServerService extends ConnectionService {
   private readonly bridgeClient: SqlServerBridgeClient;
   private readonly streamingCallbacks = new Map<string, StreamingCallbacks>();
+  // Kept in memory only; holds promises so that concurrent queries share one prompt.
+  private readonly passwords = new Map<string, Promise<string | undefined>>();
 
   constructor() {
     super();
@@ -108,6 +110,7 @@ export class SqlServerService extends ConnectionService {
   public dispose(): void {
     this.bridgeClient.removeAllListeners();
     this.streamingCallbacks.clear();
+    this.passwords.clear();
     this.bridgeClient.dispose();
   }
 
@@ -142,14 +145,49 @@ export class SqlServerService extends ConnectionService {
     }
   }
 
+  /**
+   * MSSQL doesn't share saved passwords, so ask for one once per server and login.
+   */
+  private async getPassword(
+    key: string,
+    profile: SqlServerConnectionProfile,
+  ): Promise<string> {
+    let pending = this.passwords.get(key);
+    if (!pending) {
+      pending = Promise.resolve(
+        vscode.window.showInputBox({
+          title: `JSQL: Password for ${profile.username} on ${profile.host}`,
+          prompt: "MSSQL doesn't share saved passwords. Kept until VS Code closes.",
+          password: true,
+          ignoreFocusOut: true,
+        }),
+      );
+      this.passwords.set(key, pending);
+    }
+    const password = await pending;
+    if (password === undefined) {
+      throw new Error("A password is required for this SQL login.");
+    }
+    return password;
+  }
+
   async createConnectionPool(
     profile: SqlServerConnectionProfile,
     context?: vscode.TextDocument,
   ): Promise<void> {
     const connectionName = this.getConnectionName(profile, context);
+    const passwordKey = JSON.stringify([
+      profile.host,
+      profile.port,
+      profile.username,
+    ]);
 
     try {
       let accessToken: string | undefined;
+      let password = profile.password;
+      if (profile.authentication === "Sql Password" && !password) {
+        password = await this.getPassword(passwordKey, profile);
+      }
       if (profile.authentication === "Active Directory Interactive") {
         const credentials = await getVscodeSqlAccessToken(
           profile,
@@ -160,6 +198,7 @@ export class SqlServerService extends ConnectionService {
       const response = await this.bridgeClient.sendRequest("createConnection", {
         connectionName,
         ...profile,
+        password,
         ...(accessToken ? { accessToken } : {}),
       });
       if (!response) {
@@ -169,6 +208,8 @@ export class SqlServerService extends ConnectionService {
         throw new Error(response.error.message);
       }
     } catch (err) {
+      // Ask again next time: the password may be missing or wrong.
+      this.passwords.delete(passwordKey);
       console.error(
         `Error creating connection pool for ${connectionName}:`,
         err,

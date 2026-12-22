@@ -61,6 +61,8 @@ export class MssqlExtensionService extends vscode.Disposable {
   >();
   private readonly connectionChangeSubscription: vscode.Disposable[] = [];
   private isDisposed = false;
+  private accessWarningShown = false;
+  private cancelPendingChoice?: () => void;
 
   public readonly onDidChangeActiveConnection =
     this.activeConnectionChangedEmitter.event;
@@ -94,10 +96,9 @@ export class MssqlExtensionService extends vscode.Disposable {
           return undefined;
         }
         this.connectionChangeSubscription.push(
-          sharedConnectionsApi.onDidChangeActiveEditorConnection(async () => {
-            const profile = await this.getCurrentConnection();
-            this.activeConnectionChangedEmitter.fire(profile);
-          }),
+          sharedConnectionsApi.onDidChangeActiveEditorConnection(() =>
+            this.publishActiveConnection(),
+          ),
         );
         this.outputService.writeToOutput("MSSQL extension is active.", "INFO");
         return sharedConnectionsApi;
@@ -114,6 +115,49 @@ export class MssqlExtensionService extends vscode.Disposable {
         "INFO",
       );
       return undefined;
+    }
+  }
+
+  private async publishActiveConnection(): Promise<void> {
+    // MSSQL rejects lookups without an active text editor, e.g. while its connection dialog has focus.
+    if (!vscode.window.activeTextEditor) {
+      return;
+    }
+    let profile: SqlServerConnectionProfile | undefined;
+    try {
+      profile = await this.getCurrentConnection();
+    } catch (error) {
+      this.outputService.showError(
+        `JSQL cannot use the active MSSQL connection: ${error}`,
+      );
+    }
+    // Also fires after a failure, so queries don't keep using the previous connection.
+    this.activeConnectionChangedEmitter.fire(profile);
+  }
+
+  /**
+   * Without consent VS Code returns no session and no error, so tell the user once per lapse.
+   */
+  private async warnAccessMissing(): Promise<void> {
+    if (this.accessWarningShown) {
+      return;
+    }
+    this.accessWarningShown = true;
+    const message = "JSQL needs your permission to use MSSQL connections.";
+    this.outputService.writeToOutput(message, "WARNING");
+    const allow = "Allow Access";
+    if ((await vscode.window.showWarningMessage(message, allow)) !== allow) {
+      return;
+    }
+    try {
+      if (await this.getConnectionSession(undefined, true)) {
+        await this.publishActiveConnection();
+      }
+    } catch (error) {
+      this.outputService.writeToOutput(
+        `MSSQL connection access was not granted: ${error}`,
+        "WARNING",
+      );
     }
   }
 
@@ -149,43 +193,71 @@ export class MssqlExtensionService extends vscode.Disposable {
       return undefined;
     }
 
-    const session = await this.getConnectionSession(api, true);
-    if (!session) {
-      return undefined;
-    }
-
-    let connectionChanged: vscode.Disposable | undefined;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const selectedConnection = new Promise<
-      SqlServerConnectionProfile | undefined
-    >((resolve) => {
-      connectionChanged = this.onDidChangeActiveConnection(resolve);
-      timeout = setTimeout(() => resolve(undefined), 120_000);
-    });
-
     try {
-      await vscode.commands.executeCommand("mssql.connect");
-      const profile = await selectedConnection;
+      const session = await this.getConnectionSession(api, true);
+      if (!session) {
+        return undefined;
+      }
+
+      const profile = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: "JSQL: Waiting for an MSSQL connection",
+          cancellable: true,
+        },
+        (_, token) => this.waitForConnection(editor.document, token),
+      );
       if (!profile) {
         this.outputService.writeToOutput(
           "No MSSQL connection was selected.",
           "INFO",
         );
-        return undefined;
       }
-
       return profile;
     } catch (error) {
-      this.outputService.writeToOutput(
+      this.outputService.showError(
         `Error obtaining connection from MSSQL extension: ${error}`,
-        "ERROR",
       );
       return undefined;
+    }
+  }
+
+  /**
+   * Open the MSSQL picker and wait until the document is connected.
+   * `mssql.connect` returns immediately and doesn't report a dismissed picker, so the wait also
+   * ends when the user cancels, moves to another editor, or starts another choice.
+   */
+  private async waitForConnection(
+    document: vscode.TextDocument,
+    token: vscode.CancellationToken,
+  ): Promise<SqlServerConnectionProfile | undefined> {
+    this.cancelPendingChoice?.();
+    const subscriptions: vscode.Disposable[] = [];
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise((resolve, reject) => {
+        const cancel = (): void => resolve(undefined);
+        this.cancelPendingChoice = cancel;
+        timeout = setTimeout(cancel, 120_000);
+        subscriptions.push(
+          token.onCancellationRequested(cancel),
+          vscode.window.onDidChangeActiveTextEditor((editor) => {
+            if (editor && editor.document !== document) {
+              cancel();
+            }
+          }),
+          // MSSQL disconnects before it reconnects, so skip the "no connection" event.
+          this.onDidChangeActiveConnection((profile) => {
+            if (profile) {
+              resolve(profile);
+            }
+          }),
+        );
+        vscode.commands.executeCommand("mssql.connect").then(undefined, reject);
+      });
     } finally {
-      connectionChanged?.dispose();
-      if (timeout) {
-        clearTimeout(timeout);
-      }
+      clearTimeout(timeout);
+      subscriptions.forEach((subscription) => subscription.dispose());
     }
   }
 
@@ -253,8 +325,10 @@ export class MssqlExtensionService extends vscode.Disposable {
   > {
     const session = await this.getConnectionSession();
     if (!session) {
+      void this.warnAccessMissing();
       return undefined;
     }
+    this.accessWarningShown = false;
 
     const connectionId = await session.api.getActiveEditorConnectionId(
       session.accessToken,

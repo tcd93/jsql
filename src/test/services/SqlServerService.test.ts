@@ -1,0 +1,98 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- mock factories */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SqlServerService } from "../../services/connection/providers/SqlServerService";
+import {
+  DatabaseProvider,
+  type SqlServerConnectionProfile,
+} from "../../types/ConnectionProfile";
+
+const mocks = vi.hoisted(() => ({
+  sendRequest: vi.fn(),
+  showInputBox: vi.fn(),
+}));
+
+vi.mock("vscode", () => ({
+  Disposable: class {},
+  authentication: {},
+  window: { showInputBox: mocks.showInputBox },
+}));
+vi.mock("../../services/index", () => ({
+  getContext: () => ({ extensionPath: "" }),
+  getService: () => ({}),
+  OutputService: class {},
+}));
+vi.mock("../../services/connection/index", () => ({
+  ConnectionService: class {
+    getConnectionName(profile: { name: string }): string {
+      return profile.name;
+    }
+  },
+}));
+vi.mock("../../services/connection/bridge/SqlServerBridgeClient", () => ({
+  SqlServerBridgeClient: class {
+    on = vi.fn();
+    sendRequest = mocks.sendRequest;
+  },
+}));
+
+const profile: SqlServerConnectionProfile = {
+  name: "server",
+  provider: DatabaseProvider.SqlServer,
+  host: "server",
+  port: 1433,
+  username: "sa",
+  authentication: "Sql Password",
+};
+
+describe("SqlServerService password prompt", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.sendRequest.mockResolvedValue({ $type: "createConnection" });
+    mocks.showInputBox.mockResolvedValue("secret");
+  });
+
+  it("asks once for concurrent and later connections", async () => {
+    const service = new SqlServerService();
+    await Promise.all([
+      service.createConnectionPool(profile),
+      service.createConnectionPool(profile),
+    ]);
+    await service.createConnectionPool(profile);
+
+    expect(mocks.showInputBox).toHaveBeenCalledOnce();
+    expect(mocks.sendRequest).toHaveBeenLastCalledWith(
+      "createConnection",
+      expect.objectContaining({ password: "secret" }),
+    );
+  });
+
+  it("asks again after a failed login or a dismissed prompt", async () => {
+    const service = new SqlServerService();
+    mocks.sendRequest.mockResolvedValueOnce({
+      $type: "createConnection",
+      error: { message: "Login failed" },
+    });
+    await expect(service.createConnectionPool(profile)).rejects.toThrow(
+      "Login failed",
+    );
+    mocks.showInputBox.mockResolvedValueOnce(undefined);
+    await expect(service.createConnectionPool(profile)).rejects.toThrow(
+      "password is required",
+    );
+    await service.createConnectionPool(profile);
+
+    expect(mocks.showInputBox).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not ask when the profile has a password or uses Windows login", async () => {
+    const service = new SqlServerService();
+    await service.createConnectionPool({ ...profile, password: "own" });
+    await service.createConnectionPool({
+      ...profile,
+      authentication: "Integrated Security",
+    });
+
+    expect(mocks.showInputBox).not.toHaveBeenCalled();
+  });
+});
