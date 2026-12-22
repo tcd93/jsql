@@ -13,6 +13,7 @@ import {
   isLogPayload,
   LogPayload,
 } from "../../../types";
+import { parseExactJson } from "../../../utils/exactJson";
 
 interface PendingRequest {
   resolve: (value: ReturnPayload | null) => void;
@@ -286,7 +287,7 @@ export class SqlServerBridgeClient extends EventEmitter {
   private processLine(line: string): void {
     let message: BridgeMessage;
     try {
-      message = JSON.parse(line) as BridgeMessage;
+      message = parseExactJson(line) as BridgeMessage;
     } catch (error) {
       // If parsing fails, try to extract request ID for better error reporting
       const requestId = this.extractRequestIdFromMalformedJson(line);

@@ -70,6 +70,18 @@ export const formatNumber = (value: number, dataType?: string): string => {
   }
 };
 
+// SQL Server decimals have up to 38 fraction digits
+const exactDecimal = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 38,
+});
+const exactFloat = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 38,
+});
+
+/** Drops a fraction's trailing zeros: ".1200" -> ".12", ".000" -> "" */
+const trimFraction = (fraction = ""): string => fraction.replace(/\.?0+$/, "");
+
 export const formatCell = (
   value: unknown,
   dataType?: string
@@ -77,8 +89,8 @@ export const formatCell = (
   if (value === null || value === undefined) {
     return null;
   }
-  if (typeof value === "object" && value !== null) {
-    return null;
+  if (typeof value === "object") {
+    return JSON.stringify(value);
   }
 
   if (!dataType) {
@@ -89,20 +101,20 @@ export const formatCell = (
   const stringValue = String(value);
 
   switch (normalizedType) {
-    // Numeric types (integer, decimal, and floating point)
-    case "int":
-    case "integer":
-    case "bigint":
-    case "tinyint":
-    case "smallint":
+    // Cells show every digit; `formatNumber` rounds and is only for calculated totals
     case "decimal":
     case "numeric":
     case "money":
     case "smallmoney":
+      // Intl formats numeric strings without converting them to a lossy number
+      return exactDecimal.format(stringValue as Intl.StringNumericLiteral);
+
     case "float":
     case "real":
     case "double":
-      return formatNumber(Number(value), dataType);
+      return stringValue.includes("e")
+        ? stringValue
+        : exactFloat.format(stringValue as Intl.StringNumericLiteral);
 
     // Date types
     case "date":
@@ -117,10 +129,10 @@ export const formatCell = (
     {
       // SQL Server DateTime values have no timezone; preserve their wall-clock time.
       const dateTimeParts = stringValue.match(
-        /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?$/,
+        /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?$/,
       );
       if (dateTimeParts) {
-        return `${dateTimeParts[1]} ${dateTimeParts[2]}`;
+        return `${dateTimeParts[1]} ${dateTimeParts[2]}${trimFraction(dateTimeParts[3])}`;
       }
 
       if (/[zZ]|[+-]\d{2}:\d{2}$/.test(stringValue)) {
@@ -134,7 +146,9 @@ export const formatCell = (
           date.getMonth() + 1,
         )}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
           date.getMinutes(),
-        )}:${pad(date.getSeconds())}`;
+        )}:${pad(date.getSeconds())}${trimFraction(
+          /\.\d+/.exec(stringValue)?.[0],
+        )}`;
       }
 
       try {

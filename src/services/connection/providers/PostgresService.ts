@@ -1,4 +1,4 @@
-import { Pool, PoolClient, PoolConfig, QueryResult } from "pg";
+import { Pool, PoolClient, PoolConfig, QueryResult, types } from "pg";
 import QueryStream from "pg-query-stream";
 import * as vscode from "vscode";
 import {
@@ -15,6 +15,23 @@ interface PostgresColumnMetadata {
   dataTypeModifier: number;
   format: string;
 }
+
+// bool, int2, int4, oid, float4, float8 and timestamptz
+const PARSED_TYPE_IDS = new Set([16, 21, 23, 26, 700, 701, 1184]);
+
+/**
+ * Keep PostgreSQL's own text for all other types. The driver would turn json and arrays into
+ * objects, dates into local midnight, and drop the microseconds of timestamps.
+ */
+export const resultTypes = {
+  getTypeParser: (
+    id: number,
+    format?: "text" | "binary"
+  ): ((value: string) => unknown) =>
+    PARSED_TYPE_IDS.has(id)
+      ? types.getTypeParser(id, format)
+      : (value: string): string => value,
+};
 
 export class PostgresService extends ConnectionService {
   private readonly pools: Map<string, Pool> = new Map();
@@ -168,6 +185,7 @@ export class PostgresService extends ConnectionService {
       // Create a QueryStream for streaming results
       const queryStream = new QueryStream(query, [], {
         rowMode: "array",
+        types: resultTypes,
       });
 
       stream = client.query(queryStream);

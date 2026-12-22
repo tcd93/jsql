@@ -19,6 +19,11 @@ import { useComparisonResultStore } from "../../../../store/comparisonResultStor
 import { useFooterStore } from "../../../../store/footerStore";
 import { useTabStore } from "../../../../store/tabStore";
 import { estimateColumnWidth } from "../../../../utils/columnWidthUtils";
+import { isNumericType } from "../../../../utils/formatUtils";
+import {
+  compareNumeric,
+  exactAggregationFns,
+} from "../../../../utils/numericColumns";
 import DataCell from "../Cell/DataCell";
 import { RowNumberCell } from "../Cell/RowNumberCell";
 import { FooterRow } from "./FooterRow";
@@ -114,7 +119,7 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
 
     const sampleRows = batchData.slice(0, COLUMN_WIDTH_SAMPLE_SIZE);
 
-    const dataColumns = schema.map((field, index) => {
+    const dataColumns = schema.map((field, index): ColumnDef<unknown[]> => {
       // Ensure uniqueness
       const columnId = `${field.name}_${index}`;
       const sampleValues = sampleRows.map((row) => row[index]);
@@ -122,7 +127,14 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
       return {
         id: columnId,
         accessorFn: (row: unknown[]): unknown => row[index],
-        aggregationFn: field.aggregationFn ?? "auto",
+        // "auto" judges by the first value, which may be a long number kept as a string
+        aggregationFn:
+          isNumericType(field.type) && (field.aggregationFn ?? "auto") === "auto"
+            ? "sum"
+            : (field.aggregationFn ?? "auto"),
+        sortingFn: isNumericType(field.type)
+          ? (a, b, id): number => compareNumeric(a.getValue(id), b.getValue(id))
+          : "auto",
         header: field.name,
         meta: { type: field.type, dataIndex: index },
         size: estimateColumnWidth(field.name, sampleValues, field.type),
@@ -195,6 +207,7 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
         expandedState,
       });
     },
+    aggregationFns: exactAggregationFns,
     enableColumnResizing: true,
     enableColumnPinning: true,
     getCoreRowModel: getCoreRowModel(),
