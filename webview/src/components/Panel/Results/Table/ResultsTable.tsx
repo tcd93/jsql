@@ -9,7 +9,13 @@ import {
   Row,
   Cell,
 } from "@tanstack/react-table";
-import React, { useMemo, useRef, useCallback, useState } from "react";
+import React, {
+  useMemo,
+  useRef,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { TableComponents, TableVirtuoso } from "react-virtuoso";
 import { useShallow } from "zustand/react/shallow";
 import { useBatchedData } from "../../../../hooks/useBatchedData";
@@ -18,6 +24,7 @@ import { useTableBehavior } from "../../../../hooks/useTableBehavior";
 import { useComparisonResultStore } from "../../../../store/comparisonResultStore";
 import { useFooterStore } from "../../../../store/footerStore";
 import { ROW_NUMBER_COLUMN_ID } from "../../../../store/smartDrillStore";
+import { setDisplayedRowsSource } from "../../../../store/tabResultDataStore";
 import { useTabStore } from "../../../../store/tabStore";
 import { estimateColumnWidth } from "../../../../utils/columnWidthUtils";
 import { isNumericType } from "../../../../utils/formatUtils";
@@ -220,7 +227,22 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
     getGroupedRowModel: getGroupedRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
     autoResetExpanded: false,
+    // By default, only columns with text or a number in the first row are searched
+    getColumnCanGlobalFilter: () => true,
   });
+
+  useEffect(() => {
+    setDisplayedRowsSource(tabId, () =>
+      table
+        .getSortedRowModel()
+        .rows.flatMap((row) =>
+          row.getIsGrouped()
+            ? row.getLeafRows().filter((leaf) => !leaf.getIsGrouped())
+            : row,
+        )
+        .map((row) => row.original),
+    );
+  }, [table, tabId]);
 
   // Get table behavior (scrolling) from custom hook
   const { scrollParentRef, virtuosoRef } = useTableBehavior(table);

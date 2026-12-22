@@ -1,9 +1,8 @@
-import { ExportDataSuccessMessage, ExportDataErrorMessage } from "@src/types";
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useEffect, useCallback, useMemo } from "react";
 import { FaDownload, FaChevronDown } from "react-icons/fa";
-import { useMessageHandlerStore } from "../../../../events/messageHandlerStore";
+import { useExportStore } from "../../../../store/exportStore";
 import { useGlobalContextMenuStore } from "../../../../store/globalContextMenuStore";
-import { getTabResultRows } from "../../../../store/tabResultDataStore";
+import { getDisplayedRows } from "../../../../store/tabResultDataStore";
 import { useTabStore } from "../../../../store/tabStore";
 import { exportTableData } from "../../../../utils/exportUtils";
 import styles from "./ExportButton.module.css";
@@ -15,14 +14,11 @@ interface ExportButtonProps {
 }
 
 const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
-  const [isExporting, setIsExporting] = useState(false);
+  const isExporting = useExportStore((state) => state.isExporting);
 
   const tabSchema = useTabStore((state) => state.getTab(currentTabId)?.schema);
   const isLoading = useTabStore(
     (state) => state.getTab(currentTabId)?.isLoading ?? false
-  );
-  const registerHandler = useMessageHandlerStore(
-    (state) => state.registerHandler
   );
   const setContextMenu = useGlobalContextMenuStore(
     (state) => state.setContextMenu
@@ -32,23 +28,6 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
   );
   const isExportDropdownOpen = useGlobalContextMenuStore((state) =>
     state.isExportDropdownOpen(currentTabId)
-  );
-
-  // Handle export success/error messages
-  const handleExportSuccess = useCallback(
-    (_: ExportDataSuccessMessage) => {
-      setIsExporting(false);
-      closeContextMenu();
-    },
-    [closeContextMenu]
-  );
-
-  const handleExportError = useCallback(
-    (_: ExportDataErrorMessage) => {
-      setIsExporting(false);
-      closeContextMenu();
-    },
-    [closeContextMenu]
   );
 
   // Handle markdown copy success
@@ -61,12 +40,6 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
     },
     [closeContextMenu, currentTabId]
   );
-
-  // Register message handlers
-  useEffect(() => {
-    registerHandler("ext.exportDataSuccess", handleExportSuccess);
-    registerHandler("ext.exportDataError", handleExportError);
-  }, [registerHandler, handleExportSuccess, handleExportError]);
 
   // Register custom event listener for markdown copy success
   useEffect(() => {
@@ -86,12 +59,10 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
     if (!tabSchema || isExporting) {
       return;
     }
-    const tabData = getTabResultRows(currentTabId);
+    const tabData = getDisplayedRows(currentTabId);
     if (tabData.length === 0) {
       return;
     }
-
-    setIsExporting(true);
 
     try {
       await exportTableData(tabData, tabSchema, {
@@ -100,7 +71,6 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
       });
     } catch (error) {
       console.error("Export failed:", error);
-      setIsExporting(false);
     }
   };
 
@@ -135,8 +105,8 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
       isButtonDisabled
         ? isLoading
           ? "Loading data..."
-          : "No data to export"
-        : "Export as CSV",
+          : "Exporting..."
+        : "Export the shown rows as CSV",
     [isButtonDisabled, isLoading]
   );
 

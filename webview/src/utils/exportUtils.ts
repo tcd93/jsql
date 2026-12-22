@@ -1,4 +1,5 @@
 import { SchemaField } from "@src/types";
+import { useExportStore } from "../store/exportStore";
 import { getVSCodeAPI } from "./vscode";
 
 export type ExportFormat = "csv" | "excel" | "markdown" | "data-wrangler";
@@ -150,6 +151,7 @@ export const requestFileExport = (
       includeHeaders: options.includeHeaders,
     },
   });
+  useExportStore.setState({ isExporting: true });
 };
 
 /**

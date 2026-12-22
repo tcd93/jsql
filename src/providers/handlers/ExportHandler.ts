@@ -46,8 +46,7 @@ export class ExportHandlerImpl implements ExportHandler {
           const fileContent = this.convertToCSV(data, schema, includeHeaders);
           const saveUri = await this.getSaveLocation(filename, "csv");
           if (!saveUri) {
-            // User cancelled the save dialog
-            return;
+            break;
           }
           // Write the file
           const encoder = new TextEncoder();
@@ -83,8 +82,14 @@ export class ExportHandlerImpl implements ExportHandler {
           throw new Error(`Unsupported export format: ${format}`);
       }
 
-      // Centralized success handling
-      if (exportResult) {
+      if (!exportResult) {
+        // User cancelled the save dialog; the results view still waits for a reply
+        const cancelledMessage: ExportDataErrorMessage = {
+          type: "ext.exportDataError",
+          payload: { error: "Export was cancelled" },
+        };
+        this.messageService.invoke(cancelledMessage);
+      } else {
         // Notify success
         const successMessage: ExportDataSuccessMessage = {
           type: "ext.exportDataSuccess",
@@ -293,7 +298,7 @@ export class ExportHandlerImpl implements ExportHandler {
     schema: { name: string; type?: string }[],
     includeHeaders: boolean,
     suggestedFilename?: string
-  ): Promise<{ filepath: string; format: string }> {
+  ): Promise<{ filepath: string; format: string } | null> {
     try {
       // Create workbook and worksheet
       const workbook = new ExcelJS.Workbook();
@@ -353,11 +358,7 @@ export class ExportHandlerImpl implements ExportHandler {
       }
 
       // Save the Excel file
-      const result = await this.saveExcelFile(workbook, suggestedFilename);
-      if (!result) {
-        throw new Error("Excel export was cancelled by user");
-      }
-      return result;
+      return await this.saveExcelFile(workbook, suggestedFilename);
     } catch (error) {
       throw new Error(
         `Failed to create Excel table: ${

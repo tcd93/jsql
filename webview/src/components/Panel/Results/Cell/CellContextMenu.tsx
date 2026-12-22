@@ -16,7 +16,7 @@ interface CellContextMenuProps {
 export const CellContextMenu: React.FC<CellContextMenuProps> = ({ x, y }) => {
   // Adjust position to keep menu within viewport
   const adjustedX = Math.min(x, window.innerWidth - 160); // 160px is menu width
-  const adjustedY = Math.min(y, window.innerHeight - 60); // 60px is approximate menu height
+  const adjustedY = Math.min(y, window.innerHeight - 100); // 100px is approximate menu height
 
   const { menuRef } = useMenuContext();
   const closeContextMenu = useGlobalContextMenuStore(
@@ -54,6 +54,16 @@ export const CellContextMenu: React.FC<CellContextMenuProps> = ({ x, y }) => {
           }}
         >
           Copy Selected Cells
+        </button>
+        <button
+          className={styles.menuItem}
+          role="menuitem"
+          onClick={async () => {
+            await copySelectedCells("in-list");
+            closeContextMenu();
+          }}
+        >
+          Copy as IN (…)
         </button>
         <button
           className={styles.menuItem}

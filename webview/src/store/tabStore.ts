@@ -177,7 +177,7 @@ export const useTabStore = create<TabState>((set, get) => ({
       const newTabs = [...state.tabs];
       newTabs.splice(tabIndex, 1);
 
-      let newActiveTabId;
+      let newActiveTabId = state.activeTabId;
       if (id === state.activeTabId) {
         // If we're closing the active tab, activate the next tab or the previous one if there's no next
         if (newTabs.length > 0) {

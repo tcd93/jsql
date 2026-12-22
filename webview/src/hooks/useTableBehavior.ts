@@ -26,43 +26,28 @@ export const useTableBehavior = (
     rowIndex: number;
     columnId: string;
   } | null => {
-    // Get fresh data when needed instead of subscribing to everything
-    const { selectedCells, anchorCell: currentAnchorCell } =
-      useSmartDrillStore.getState();
-
-    if (selectedCells.size === 0 || !currentAnchorCell) {
-      return currentAnchorCell
-        ? {
-            rowIndex: parseInt(currentAnchorCell.row.id),
-            columnId: currentAnchorCell.column.id,
-          }
-        : null;
+    const { selectedCells, anchorCell } = useSmartDrillStore.getState();
+    const cells =
+      selectedCells.size > 0
+        ? Array.from(selectedCells.values())
+        : anchorCell
+          ? [anchorCell]
+          : [];
+    if (cells.length === 0) {
+      return null;
     }
 
-    if (selectedCells.size === 1) {
-      const cell = Array.from(selectedCells.values())[0];
-      return {
-        rowIndex: parseInt(cell.row.id),
-        columnId: cell.column.id,
-      };
-    }
+    // Row ids are positions in the unsorted data, so look up where the rows are displayed
+    const rowIds = new Set(cells.map((cell) => cell.row.id));
+    const rowIndex = table
+      .getRowModel()
+      .rows.findLastIndex((row) => rowIds.has(row.id));
 
-    // For multiple cells, find the lower-right corner
-    const cellsArray = Array.from(selectedCells.values());
-    const rowIndices = cellsArray.map((cell) => parseInt(cell.row.id));
-    const maxRowIndex = Math.max(...rowIndices);
-
-    // Get column order from table headers
     const columnOrder = table.getLeafHeaders().map((header) => header.id);
-    const colIndices = cellsArray.map((cell) =>
-      columnOrder.indexOf(cell.column.id)
-    );
-    const maxColIndex = Math.max(...colIndices);
+    const columnIds = new Set(cells.map((cell) => cell.column.id));
+    const columnId = columnOrder.findLast((id) => columnIds.has(id));
 
-    return {
-      rowIndex: maxRowIndex,
-      columnId: columnOrder[maxColIndex],
-    };
+    return rowIndex === -1 || !columnId ? null : { rowIndex, columnId };
   }, [table]);
 
   // Function to scroll the focused cell into view

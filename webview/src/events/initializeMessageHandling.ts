@@ -16,6 +16,7 @@ import {
   handleStreamingQuerySchemaMessage,
 } from "../handlers";
 import { executeQuery } from "../services/QueryService";
+import { useExportStore } from "../store/exportStore";
 import { useGlobalContextMenuStore } from "../store/globalContextMenuStore";
 import { useMessageHandlerStore } from "./messageHandlerStore";
 
@@ -68,6 +69,14 @@ export const initializeMessageHandling = (): (() => void) => {
   registerHandler("ext.documentDiagnostics", handleDocumentDiagnostics);
   registerHandler("ext.documentContent", handleDocumentContent);
 
+  // Export handlers
+  const handleExportDone = (): void => {
+    useExportStore.setState({ isExporting: false });
+    useGlobalContextMenuStore.getState().closeContextMenu();
+  };
+  registerHandler("ext.exportDataSuccess", handleExportDone);
+  registerHandler("ext.exportDataError", handleExportDone);
+
   // Editor focus handler
   registerHandler("ext.editorFocusChanged", () => {
     useGlobalContextMenuStore.getState().closeContextMenu();
@@ -92,6 +101,8 @@ export const initializeMessageHandling = (): (() => void) => {
     unregisterHandler("ext.documentSyncStatus");
     unregisterHandler("ext.documentDiagnostics");
     unregisterHandler("ext.documentContent");
+    unregisterHandler("ext.exportDataSuccess");
+    unregisterHandler("ext.exportDataError");
     unregisterHandler("ext.editorFocusChanged");
 
     // Clean up message listener

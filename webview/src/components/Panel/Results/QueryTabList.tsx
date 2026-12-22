@@ -55,6 +55,8 @@ const QueryTabList: React.FC = () => {
     e: React.MouseEvent<HTMLButtonElement>,
     tabId: string
   ): void => {
+    // Don't let the click select the tab
+    e.stopPropagation();
     closeTab(tabId);
   };
 
@@ -126,7 +128,12 @@ const QueryTabList: React.FC = () => {
                 className={styles.tab}
                 onContextMenu={(e) => handleContextMenu(e, tab.id, index)}
                 tabIndex="0"
-                onFocus={() => setActiveTab(tab.id)}
+                onFocus={(e) => {
+                  // Not when its close button gets the focus
+                  if (e.target === e.currentTarget) {
+                    setActiveTab(tab.id);
+                  }
+                }}
                 name={tab.query}
                 title={tab.id}
               >

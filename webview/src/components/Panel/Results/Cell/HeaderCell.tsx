@@ -15,15 +15,16 @@ const HeaderCellFunc = ({
   header: Header<unknown[], unknown>;
   tableRef?: React.RefObject<HTMLDivElement | null>;
 }): React.JSX.Element => {
+  const { table } = header.getContext();
   const contextMenu = useGlobalContextMenuStore((state) => state.contextMenu);
   const setContextMenu = useGlobalContextMenuStore(
     (state) => state.setContextMenu,
   );
   const isContextMenuOpen = useGlobalContextMenuStore((state) =>
-    state.isHeaderContextMenuOpen(header.column.id),
+    state.isHeaderContextMenuOpen(header.column.id, table),
   );
   const isAggregationContextMenuOpen = useGlobalContextMenuStore((state) =>
-    state.isAggregationContextMenuOpen(header.column.id),
+    state.isAggregationContextMenuOpen(header.column.id, table),
   );
   const selectColumn = useSmartDrillStore((state) => state.selectColumn);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -38,9 +39,10 @@ const HeaderCellFunc = ({
         x: event.clientX,
         y: event.clientY,
         columnId: header.column.id,
+        table,
       });
     },
-    [header.column.id, setContextMenu],
+    [header.column.id, setContextMenu, table],
   );
 
   const handleHeaderDoubleClick = useCallback(
@@ -99,9 +101,10 @@ const HeaderCellFunc = ({
         x: event.clientX,
         y: event.clientY,
         columnId: header.column.id,
+        table,
       });
     },
-    [header.column.id, setContextMenu],
+    [header.column.id, setContextMenu, table],
   );
 
   const handleDragStart = useCallback(
@@ -148,7 +151,6 @@ const HeaderCellFunc = ({
           return;
         }
 
-        const table = header.getContext().table;
         const currentOrder =
           table.getState().columnOrder.length > 0
             ? table.getState().columnOrder
@@ -170,7 +172,7 @@ const HeaderCellFunc = ({
         console.error("Failed to handle drop:", error);
       }
     },
-    [header],
+    [header, table],
   );
   const isPinned = header.column.getIsPinned();
   const isGrouped = header.column.getIsGrouped();

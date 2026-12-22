@@ -1,3 +1,4 @@
+import { Table } from "@tanstack/react-table";
 import { create } from "zustand";
 
 interface CellContextMenu {
@@ -5,6 +6,8 @@ interface CellContextMenu {
   x: number;
   y: number;
   cellId: string;
+  /** Cells and columns have the same ids in tabs of similar queries */
+  table: Table<unknown[]>;
 }
 
 interface TabContextMenu {
@@ -20,6 +23,7 @@ interface HeaderContextMenu {
   x: number;
   y: number;
   columnId: string;
+  table: Table<unknown[]>;
 }
 
 interface ExportDropdownMenu {
@@ -41,6 +45,7 @@ interface AggregationContextMenu {
   x: number;
   y: number;
   columnId: string;
+  table: Table<unknown[]>;
 }
 
 type ContextMenu =
@@ -55,12 +60,18 @@ interface GlobalContextMenuState {
   contextMenu: ContextMenu | null;
   setContextMenu: (menu: ContextMenu | null) => void;
   closeContextMenu: () => void;
-  isCellContextMenuOpen: (cellId: string) => boolean;
+  isCellContextMenuOpen: (cellId: string, table: Table<unknown[]>) => boolean;
   isTabContextMenuOpen: () => boolean;
-  isHeaderContextMenuOpen: (columnId: string) => boolean;
+  isHeaderContextMenuOpen: (
+    columnId: string,
+    table: Table<unknown[]>,
+  ) => boolean;
   isExportDropdownOpen: (tabId: string) => boolean;
   isPinDropdownOpen: (tabId: string) => boolean;
-  isAggregationContextMenuOpen: (columnId: string) => boolean;
+  isAggregationContextMenuOpen: (
+    columnId: string,
+    table: Table<unknown[]>,
+  ) => boolean;
 }
 
 // Global click-outside handler setup
@@ -95,18 +106,24 @@ export const useGlobalContextMenuStore = create<GlobalContextMenuState>(
         set({ contextMenu: null });
       }
     },
-    isCellContextMenuOpen: (cellId: string): boolean => {
+    isCellContextMenuOpen: (cellId, table): boolean => {
       const { contextMenu } = get();
-      return contextMenu?.type === "cell" && contextMenu.cellId === cellId;
+      return (
+        contextMenu?.type === "cell" &&
+        contextMenu.cellId === cellId &&
+        contextMenu.table === table
+      );
     },
     isTabContextMenuOpen: (): boolean => {
       const { contextMenu } = get();
       return contextMenu?.type === "tab";
     },
-    isHeaderContextMenuOpen: (columnId: string): boolean => {
+    isHeaderContextMenuOpen: (columnId, table): boolean => {
       const { contextMenu } = get();
       return (
-        contextMenu?.type === "header" && contextMenu.columnId === columnId
+        contextMenu?.type === "header" &&
+        contextMenu.columnId === columnId &&
+        contextMenu.table === table
       );
     },
     isExportDropdownOpen: (tabId: string): boolean => {
@@ -117,10 +134,12 @@ export const useGlobalContextMenuStore = create<GlobalContextMenuState>(
       const { contextMenu } = get();
       return contextMenu?.type === "pin" && contextMenu.tabId === tabId;
     },
-    isAggregationContextMenuOpen: (columnId: string): boolean => {
+    isAggregationContextMenuOpen: (columnId, table): boolean => {
       const { contextMenu } = get();
       return (
-        contextMenu?.type === "aggregation" && contextMenu.columnId === columnId
+        contextMenu?.type === "aggregation" &&
+        contextMenu.columnId === columnId &&
+        contextMenu.table === table
       );
     },
   })

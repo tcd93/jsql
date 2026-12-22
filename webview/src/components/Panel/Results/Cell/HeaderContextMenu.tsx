@@ -21,7 +21,7 @@ export const HeaderContextMenu: React.FC<CellContextMenuProps> = ({
 }) => {
   // Adjust position to keep menu within viewport
   const adjustedX = Math.min(x, window.innerWidth - 160); // 160px is menu width
-  const adjustedY = Math.min(y, window.innerHeight - 60); // 60px is approximate menu height
+  const adjustedY = Math.min(y, window.innerHeight - 130); // 130px is approximate menu height
 
   const { menuRef } = useMenuContext();
   const { selectColumn } = useSmartDrillStore();
@@ -35,9 +35,11 @@ export const HeaderContextMenu: React.FC<CellContextMenuProps> = ({
     header.column.columnDef.header?.toString() ?? header.column.id;
   const isPinned = pinnedColumns.includes(columnName);
 
-  const handleCopyColumn = async (): Promise<void> => {
+  const handleCopyColumn = async (
+    format?: "grid" | "in-list"
+  ): Promise<void> => {
     selectColumn(header);
-    await copySelectedCells();
+    await copySelectedCells(format);
     closeContextMenu();
   };
 
@@ -87,9 +89,16 @@ export const HeaderContextMenu: React.FC<CellContextMenuProps> = ({
         <button
           className={styles.menuItem}
           role="menuitem"
-          onClick={handleCopyColumn}
+          onClick={() => handleCopyColumn()}
         >
           Copy Column
+        </button>
+        <button
+          className={styles.menuItem}
+          role="menuitem"
+          onClick={() => handleCopyColumn("in-list")}
+        >
+          Copy Column as IN (…)
         </button>
         <button
           className={styles.menuItem}

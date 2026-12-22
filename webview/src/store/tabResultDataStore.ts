@@ -10,6 +10,7 @@ export interface TabResultDataSource {
 
 class TabResultData implements TabResultDataSource {
   private rows: unknown[][] = [];
+  getDisplayedRows = (): unknown[][] => this.rows;
   private readonly subject = new Subject<unknown[][]>();
   readonly batchedDataStream = this.subject.pipe(
     bufferTime(RESULT_BATCH_INTERVAL, undefined, RESULT_BATCH_SIZE),
@@ -56,6 +57,20 @@ export const getTabResultData = (tabId: string): TabResultData | undefined =>
 
 export const getTabResultRows = (tabId: string): unknown[][] =>
   tabResultData.get(tabId)?.getRows() ?? [];
+
+export const setDisplayedRowsSource = (
+  tabId: string,
+  getDisplayedRows: () => unknown[][],
+): void => {
+  const resultData = tabResultData.get(tabId);
+  if (resultData) {
+    resultData.getDisplayedRows = getDisplayedRows;
+  }
+};
+
+/** Rows that match the search, in the order they are sorted and grouped in */
+export const getDisplayedRows = (tabId: string): unknown[][] =>
+  tabResultData.get(tabId)?.getDisplayedRows() ?? [];
 
 export const deleteTabResultData = (tabId: string): void => {
   const resultData = tabResultData.get(tabId);

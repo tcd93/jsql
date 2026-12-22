@@ -18,6 +18,7 @@ const DataCellFunc = ({
   comparisonSide: "base" | "comparison";
 }): JSX.Element => {
   const { column } = cell;
+  const { table } = cell.getContext();
   const isExpanded = useTabStore((state) => {
     const activeTabId = state.activeTabId;
     const expandedState = activeTabId
@@ -34,7 +35,7 @@ const DataCellFunc = ({
     (state) => state.setContextMenu,
   );
   const isCellContextMenuOpen = useGlobalContextMenuStore((state) =>
-    state.isCellContextMenuOpen(cell.id),
+    state.isCellContextMenuOpen(cell.id, table),
   );
 
   // Only subscribe to whether this specific cell is selected/anchor
@@ -163,9 +164,10 @@ const DataCellFunc = ({
         x: event.clientX,
         y: event.clientY,
         cellId: cell.id,
+        table,
       });
     },
-    [selectCell, cell, setContextMenu],
+    [selectCell, cell, setContextMenu, table],
   );
 
   const isGrouped = cell.getIsGrouped();
