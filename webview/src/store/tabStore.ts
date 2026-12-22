@@ -13,6 +13,8 @@ interface StreamStats {
   rows: number;
   batches?: number;
   complete: boolean;
+  /** Set once complete */
+  durationMs?: number;
   affectedRows?: number[];
 }
 

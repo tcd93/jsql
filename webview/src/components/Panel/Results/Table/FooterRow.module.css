@@ -6,7 +6,8 @@
 }
 
 .footerCell {
-  padding: 8px 12px;
+  height: 24px;
+  padding: 0 8px;
   border-right: 1px solid var(--vscode-panel-border);
   border-bottom: 1px solid var(--vscode-panel-border);
   background: var(--vscode-list-activeSelectionBackground);
@@ -20,5 +21,10 @@
   box-sizing: border-box;
   margin: 0;
   vertical-align: middle;
+}
+
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 

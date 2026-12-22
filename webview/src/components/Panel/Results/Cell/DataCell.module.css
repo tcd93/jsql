@@ -3,6 +3,11 @@
 
 /* Data Cell specific styles */
 
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .selectedCell {
   background: var(--vscode-list-activeSelectionBackground) !important;
   color: var(--vscode-list-activeSelectionForeground) !important;

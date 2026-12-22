@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { GroupedColumn, useTabStore } from "../../../../store/tabStore";
 import styles from "./GroupDropZone.module.css";
 
@@ -23,6 +23,29 @@ export const GroupDropZone: React.FC<GroupDropZoneProps> = ({
   tabId,
 }: GroupDropZoneProps) => {
   const [isActive, setIsActive] = useState(false);
+  const [isHeaderDragged, setIsHeaderDragged] = useState(false);
+
+  useEffect(() => {
+    const handleDragStart = (e: DragEvent): void => {
+      const fromHeader = e.target instanceof Element && e.target.closest("th");
+      // The resize handles cancel their drag
+      setIsHeaderDragged(Boolean(fromHeader) && !e.defaultPrevented);
+    };
+    const handleDragStop = (): void => {
+      setIsHeaderDragged(false);
+      setIsActive(false);
+    };
+
+    document.addEventListener("dragstart", handleDragStart);
+    document.addEventListener("dragend", handleDragStop);
+    // Grouping can remove the dragged header, which then sends no dragend
+    document.addEventListener("drop", handleDragStop);
+    return (): void => {
+      document.removeEventListener("dragstart", handleDragStart);
+      document.removeEventListener("dragend", handleDragStop);
+      document.removeEventListener("drop", handleDragStop);
+    };
+  }, []);
 
   const groupedColumns = useTabStore(
     (state) => state.getTab(tabId)?.groupedColumns,
@@ -73,18 +96,20 @@ export const GroupDropZone: React.FC<GroupDropZoneProps> = ({
 
   return (
     <div
-      className={`${styles.dropZone} ${isActive ? styles.active : ""}`}
+      className={`${styles.dropZone} ${
+        isHeaderDragged ? styles.available : ""
+      } ${isActive ? styles.active : ""}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       {groupedColumns?.length === 0 ? (
-        <div className={styles.placeholderContainer}>
-          <GroupIcon />
-          <span className={styles.placeholder}>
-            Drag a column header here to group
-          </span>
-        </div>
+        isHeaderDragged && (
+          <div className={styles.placeholderContainer}>
+            <GroupIcon />
+            <span className={styles.placeholder}>Drop here to group</span>
+          </div>
+        )
       ) : (
         groupedColumns?.map((column) => {
           return (

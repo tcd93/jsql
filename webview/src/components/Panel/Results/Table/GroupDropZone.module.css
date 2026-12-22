@@ -2,17 +2,18 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--vscode-panel-border);
-  min-height: 36px;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--vscode-foreground);
   overflow-x: hidden;
   width: 100%;
 
+  &.available {
+    outline: 1px dashed var(--vscode-focusBorder);
+    outline-offset: -4px;
+  }
+
   &.active {
     background-color: var(--vscode-list-dropBackground);
-    outline: 1px dashed var(--vscode-button-hoverBackground);
-    outline-offset: -2px;
   }
 }
 
@@ -22,13 +23,10 @@
   justify-content: center;
   gap: 8px;
   color: var(--vscode-descriptionForeground);
-  opacity: 0.8;
   flex: 1; /* Take up remaining space */
 }
 
 .placeholder {
-  font-style: italic;
-  font-size: 12px;
   user-select: none;
   white-space: nowrap;
   overflow: hidden;
@@ -39,24 +37,16 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 3px 3px 10px;
-  background-color: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
-  border-radius: 14px;
-  font-size: 12px;
-  font-weight: 500;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
-  border: 1px solid var(--vscode-button-border, transparent);
-  transition: all 0.2s ease;
+  padding: 0 2px 0 8px;
+  background-color: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
   user-select: none;
-  height: 26px;
+  white-space: nowrap;
+  height: 22px;
   box-sizing: border-box;
   cursor: default;
-}
-
-.chip:hover {
-  background-color: var(--vscode-button-hoverBackground);
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.2);
 }
 
 .removeButton {

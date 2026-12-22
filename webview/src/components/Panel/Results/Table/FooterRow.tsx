@@ -1,7 +1,10 @@
 import { Table } from "@tanstack/react-table";
 import React, { useCallback } from "react";
-import { useSmartDrillStore } from "../../../../store/smartDrillStore";
-import { formatNumber } from "../../../../utils/formatUtils";
+import {
+  ROW_NUMBER_COLUMN_ID,
+  useSmartDrillStore,
+} from "../../../../store/smartDrillStore";
+import { formatNumber, isNumericType } from "../../../../utils/formatUtils";
 import styles from "./FooterRow.module.css";
 
 interface FooterRowProps {
@@ -18,7 +21,10 @@ export const FooterRow: React.FC<FooterRowProps> = ({ table }) => {
   const headers = table.getFlatHeaders();
 
   const values = headers.map((header) => {
-    const aggregationFn = header.column.getAggregationFn();
+    const aggregationFn =
+      header.column.id === ROW_NUMBER_COLUMN_ID
+        ? undefined
+        : header.column.getAggregationFn();
     if (aggregationFn) {
       return aggregationFn(
         header.column.id,
@@ -37,8 +43,6 @@ export const FooterRow: React.FC<FooterRowProps> = ({ table }) => {
         const displayValue =
           typeof value === "number" && columnType
             ? formatNumber(value, columnType)
-            : value === 0 && header.id === "__row_number__"
-            ? "0"
             : value === ""
             ? ""
             : String(value);
@@ -46,10 +50,13 @@ export const FooterRow: React.FC<FooterRowProps> = ({ table }) => {
         return (
           <td
             key={header.id}
-            className={styles.footerCell}
+            className={`${styles.footerCell} ${
+              isNumericType(columnType) ? styles.numeric : ""
+            }`}
             style={{
               width: `calc(var(--col-${header.id}-size) * 1px)`,
             }}
+            title={displayValue}
             onClick={handleFooterCellClick}
           >
             {displayValue}

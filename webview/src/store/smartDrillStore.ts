@@ -2,7 +2,7 @@ import { SmartDrillCellSelection, SmartDrillTableRequest } from "@src/types";
 import { Cell, Header, Table } from "@tanstack/react-table";
 import { create } from "zustand";
 
-const ROW_NUMBER_COLUMN_ID = "__row_number__";
+export const ROW_NUMBER_COLUMN_ID = "__row_number__";
 
 const getNavigableColumns = (
   table: Table<unknown[]>

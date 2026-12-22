@@ -4,6 +4,7 @@ import { useGlobalContextMenuStore } from "../../../../store/globalContextMenuSt
 import { useTabStore } from "../../../../store/tabStore";
 import styles from "./PinButton.module.css";
 import { PinDropdownMenu } from "./PinDropdownMenu";
+import buttonStyles from "./ToolbarButton.module.css";
 
 interface PinButtonProps {
   currentTabId: string;
@@ -53,15 +54,15 @@ const PinButton: React.FC<PinButtonProps> = ({ currentTabId }) => {
     <div className={styles.container}>
       <button
         ref={buttonRef}
-        className={`${styles.pinButton} ${
-          isPinDropdownOpen ? styles.active : ""
+        className={`${buttonStyles.button} ${
+          isPinDropdownOpen ? buttonStyles.active : ""
         }`}
         onClick={toggleDropdown}
         title="Pin columns"
         data-pin-dropdown-toggle="true"
       >
         <FaThumbtack />
-        <FaChevronDown size={10} />
+        <FaChevronDown size={9} />
       </button>
 
       {pinDropdownMenu && (

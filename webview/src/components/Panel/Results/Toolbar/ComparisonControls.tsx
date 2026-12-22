@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { FaExchangeAlt, FaCheck, FaTimes, FaEye } from "react-icons/fa";
+import { FaTimes, FaEye } from "react-icons/fa";
+import { VscDiff } from "react-icons/vsc";
 import { useComparisonResultStore } from "../../../../store/comparisonResultStore";
 import { useTabStore } from "../../../../store/tabStore";
 import { mapColumns } from "../../../../utils/comparisonUtils";
 import styles from "./ComparisonControls.module.css";
+import buttonStyles from "./ToolbarButton.module.css";
 
 interface ComparisonControlsProps {
   currentTabId: string;
@@ -188,9 +190,9 @@ const ComparisonControls: React.FC<ComparisonControlsProps> = ({
   } => {
     if (!hasEnoughTabs) {
       return {
-        icon: FaCheck,
-        className: styles.setBaseButton,
-        title: "At least 2 tabs are required for comparison",
+        icon: VscDiff,
+        className: "",
+        title: "Compare results (needs at least 2 result tabs)",
       };
     }
     if (isCurrentTabBase) {
@@ -202,15 +204,15 @@ const ComparisonControls: React.FC<ComparisonControlsProps> = ({
     }
     if (hasBaseTabSelected) {
       return {
-        icon: FaExchangeAlt,
+        icon: VscDiff,
         className: styles.compareButton,
         title: "Choose key columns and compare with the base tab",
       };
     }
     return {
-      icon: FaCheck,
-      className: styles.setBaseButton,
-      title: "Set as base tab for comparison",
+      icon: VscDiff,
+      className: "",
+      title: "Compare results: use this tab as the base",
     };
   };
 
@@ -220,7 +222,7 @@ const ComparisonControls: React.FC<ComparisonControlsProps> = ({
   if (isInComparisonMode && comparisonStats) {
     return (
       <button
-        className={styles.comparisonInfoIcon}
+        className={`${buttonStyles.button} ${styles.comparisonInfo}`}
         onMouseEnter={() => setShowTooltip(true)}
         onMouseLeave={() => setShowTooltip(false)}
         onFocus={() => setShowTooltip(true)}
@@ -336,13 +338,13 @@ const ComparisonControls: React.FC<ComparisonControlsProps> = ({
   return (
     <div className={styles.comparisonControls}>
       <button
-        className={`${styles.controlButton} ${buttonConfig.className}`}
+        className={`${buttonStyles.button} ${buttonConfig.className}`}
         onClick={handleButtonClick}
         disabled={!hasEnoughTabs}
         title={buttonConfig.title}
         aria-label={buttonConfig.title}
       >
-        <IconComponent className={styles.icon} />
+        <IconComponent />
       </button>
       {showKeyPicker && (
         <div

@@ -2,71 +2,15 @@
   position: relative;
   display: flex;
   align-items: center;
-  margin-right: 8px;
 }
 
-.controlButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--vscode-widget-border);
-  border-radius: 4px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-button-secondaryForeground);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.controlButton:hover {
-  background: var(--vscode-button-secondaryHoverBackground);
-  color: var(--vscode-button-foreground);
-  border-color: var(--vscode-focusBorder);
-}
-
-.controlButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  background: var(--vscode-input-background);
-  color: var(--vscode-disabledForeground);
-}
-
-.controlButton:disabled:hover {
-  background: var(--vscode-input-background);
-  color: var(--vscode-disabledForeground);
-  border-color: var(--vscode-widget-border);
-}
-
-.setBaseButton {
-  color: var(--vscode-charts-green);
-}
-
-.setBaseButton:hover {
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
-}
-
-.compareButton {
+.compareButton,
+.infoIcon {
   color: var(--vscode-charts-blue);
-}
-
-.compareButton:hover {
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
 }
 
 .clearButton {
   color: var(--vscode-charts-red);
-}
-
-.clearButton:hover {
-  background: var(--vscode-errorForeground);
-  color: var(--vscode-editor-background);
-}
-
-.icon {
-  font-size: 12px;
 }
 
 .keyPicker {
@@ -178,53 +122,8 @@
 }
 
 /* Tooltip styles */
-.comparisonInfoIcon {
+.comparisonInfo {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--vscode-widget-border);
-  border-radius: 4px;
-  background: var(--vscode-input-background);
-  cursor: pointer;
-  margin-right: 8px;
-  transition: all 0.2s;
-}
-
-.comparisonInfoIcon:hover {
-  background: var(--vscode-button-secondaryHoverBackground);
-  border-color: var(--vscode-focusBorder);
-}
-
-.comparisonInfoIcon:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  background: var(--vscode-input-background);
-}
-
-.comparisonInfoIcon:disabled:hover {
-  background: var(--vscode-input-background);
-  border-color: var(--vscode-widget-border);
-}
-
-.comparisonInfoIcon:disabled .infoIcon {
-  color: var(--vscode-disabledForeground);
-}
-
-.comparisonInfoIcon:disabled:hover .infoIcon {
-  color: var(--vscode-disabledForeground);
-}
-
-.infoIcon {
-  color: var(--vscode-charts-blue);
-  font-size: 12px;
-  transition: color 0.2s;
-}
-
-.comparisonInfoIcon:hover .infoIcon {
-  color: var(--vscode-button-foreground);
 }
 
 .comparisonTooltip {

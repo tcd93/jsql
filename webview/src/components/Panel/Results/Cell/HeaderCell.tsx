@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import { useGlobalContextMenuStore } from "../../../../store/globalContextMenuStore";
 import { useSmartDrillStore } from "../../../../store/smartDrillStore";
 import { GroupedColumn, useTabStore } from "../../../../store/tabStore";
+import { isNumericType } from "../../../../utils/formatUtils";
 import { AggregationContextMenu } from "./AggregationContextMenu";
 import styles from "./HeaderCell.module.css";
 import { HeaderContextMenu } from "./HeaderContextMenu";
@@ -207,7 +208,11 @@ const HeaderCellFunc = ({
         >
           {header.isPlaceholder ? null : (
             <span
-              className={styles.headerContent}
+              className={`${styles.headerContent} ${
+                isNumericType(header.column.columnDef.meta?.["type"])
+                  ? styles.numeric
+                  : ""
+              }`}
               draggable={isDraggable}
               onDragStart={isDraggable ? handleDragStart : undefined}
             >

@@ -22,7 +22,17 @@ export const isNumericType = (dataType?: string): boolean => {
     normalizedType === "smallmoney" ||
     normalizedType === "float" ||
     normalizedType === "real" ||
-    normalizedType === "double"
+    normalizedType === "double" ||
+    // .NET names that the bridge passes on for tinyint, smallint and real
+    normalizedType === "byte" ||
+    normalizedType === "int16" ||
+    normalizedType === "single" ||
+    // PostgreSQL names
+    normalizedType === "int2" ||
+    normalizedType === "int4" ||
+    normalizedType === "int8" ||
+    normalizedType === "float4" ||
+    normalizedType === "float8"
   );
 };
 
@@ -81,6 +91,9 @@ const exactFloat = new Intl.NumberFormat("en-US", {
 
 /** Drops a fraction's trailing zeros: ".1200" -> ".12", ".000" -> "" */
 const trimFraction = (fraction = ""): string => fraction.replace(/\.?0+$/, "");
+
+export const formatDuration = (ms: number): string =>
+  ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 
 export const formatCell = (
   value: unknown,

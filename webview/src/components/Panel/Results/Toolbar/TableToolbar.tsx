@@ -1,6 +1,6 @@
 import { SchemaField } from "@src/types";
 import React, { useMemo } from "react";
-import { FaSearch, FaTable } from "react-icons/fa";
+import { FaSearchPlus } from "react-icons/fa";
 import { startSmartDrill } from "../../../../services/SmartDrillService";
 import { useFooterStore } from "../../../../store/footerStore";
 import { useSchemaStore } from "../../../../store/schemaStore";
@@ -9,7 +9,9 @@ import { GroupDropZone } from "../Table/GroupDropZone";
 import ComparisonControls from "./ComparisonControls";
 import ExportButton from "./ExportButton";
 import PinButton from "./PinButton";
+import { ResultStats } from "./ResultStats";
 import styles from "./TableToolbar.module.css";
+import buttonStyles from "./ToolbarButton.module.css";
 
 interface TableToolbarProps {
   searchText: string;
@@ -50,11 +52,13 @@ const TableToolbar: React.FC<TableToolbarProps> = ({
   return (
     <>
       <div className={styles.tableToolbar}>
+        <ResultStats tabId={tabId} />
+
         {/* Smart Drill Section */}
         {hasSelectedCells && (
           <div className={styles.leftSection}>
             <button
-              className={styles.drillButton}
+              className={buttonStyles.button}
               onClick={startSmartDrill}
               disabled={isSmartDrillLoading || isSchemaLoading}
               title={
@@ -66,25 +70,16 @@ const TableToolbar: React.FC<TableToolbarProps> = ({
               }
             >
               {isSmartDrillLoading || isSchemaLoading ? (
-                <>
-                  <span className={styles.spinner} />
-                </>
+                <span className={styles.spinner} />
               ) : (
-                <>
-                  <span className={styles.drillIcon}>🔍</span>
-                </>
+                <FaSearchPlus />
               )}
             </button>
 
-            <div className={styles.selectionInfo}>
-              <span className={styles.cellCount}>
-                {selectedCellsCount} cell
-                {selectedCellsCount !== 1 ? "s" : ""} selected
-              </span>
-              <span className={styles.columnCount}>
-                ({uniqueColumns} unique column{uniqueColumns !== 1 ? "s" : ""})
-              </span>
-            </div>
+            <span>
+              {selectedCellsCount} cell{selectedCellsCount !== 1 ? "s" : ""}{" "}
+              selected in {uniqueColumns} column{uniqueColumns !== 1 ? "s" : ""}
+            </span>
           </div>
         )}
 
@@ -97,19 +92,22 @@ const TableToolbar: React.FC<TableToolbarProps> = ({
           <ExportButton currentTabId={tabId} />
           <PinButton currentTabId={tabId} />
           <button
-            className={`${styles.stickyFooterButton} ${
-              showFooter ? styles.active : ""
+            className={`${buttonStyles.button} ${
+              showFooter ? buttonStyles.active : ""
             }`}
             onClick={toggleFooter}
-            title={showFooter ? "Hide footer row" : "Show footer row"}
+            title={showFooter ? "Hide totals row" : "Show totals row"}
+            aria-label="Totals row"
+            aria-pressed={showFooter}
           >
-            <FaTable className={styles.icon} />
+            ∑
           </button>
           <ComparisonControls currentTabId={tabId} />
-          <FaSearch title="Search rows" />
           <input
             type="text"
-            placeholder="Search..."
+            className={styles.searchInput}
+            placeholder="Search rows..."
+            aria-label="Search rows"
             onChange={(e) => {
               setSearchText(e.target.value);
             }}

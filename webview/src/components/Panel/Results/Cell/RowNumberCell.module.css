@@ -1,24 +1,9 @@
-.cellContent {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  height: 100%;
-}
+@import "./Cell.common.module.css";
 
-.resizer {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 5px;
-  cursor: col-resize;
-  user-select: none;
-  touch-action: none;
-  z-index: 10;
-}
-
-.resizer:hover,
-.resizer:active {
-  background-color: var(--vscode-focusBorder);
+/* Two classes, to stay plain on grouped and hovered rows */
+.virtualCell.rowNumber {
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editorLineNumber-foreground);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }

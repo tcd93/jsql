@@ -40,11 +40,15 @@
     flex: 1 1 auto;
     font-weight: 600;
     text-align: left;
-    padding: 8px 4px 8px 12px;
+    padding: 3px 4px 3px 8px;
     min-width: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;
+
+    &.numeric {
+      text-align: right;
+    }
   }
 
   .iconContainer {
@@ -60,8 +64,9 @@
       cursor: pointer;
     }
 
+    /* Shown on hover, on keyboard focus, and always on the sorted column */
     .sortIcon {
-      opacity: 0.7;
+      opacity: 0;
       width: 8px;
       cursor: pointer;
     }
@@ -84,4 +89,23 @@
       background: var(--vscode-focusBorder);
     }
   }
+}
+
+.headerCell:hover .header .iconContainer .sortIcon,
+.header .iconContainer .sortIcon:focus-visible,
+.header.sorted .iconContainer .sortIcon {
+  opacity: 0.7;
+}
+
+/* Row numbers are a guide, not a column: no sorting, moving or resizing */
+.rowNumberHeader {
+  position: relative;
+  padding: 0 8px;
+  color: var(--vscode-editorLineNumber-foreground);
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-panel-border);
+  border-top: none;
+  font-weight: normal;
+  text-align: right;
+  user-select: none;
 }

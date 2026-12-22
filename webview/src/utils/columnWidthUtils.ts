@@ -5,9 +5,9 @@ import { formatCell } from "./formatUtils";
  */
 
 // Horizontal padding + border budget for a data cell
-const DATA_CELL_CHROME_PX = 26;
+const DATA_CELL_CHROME_PX = 18;
 // Header cells reserve extra space for the sort/aggregation icons and resizer handle
-const HEADER_CELL_CHROME_PX = 48;
+const HEADER_CELL_CHROME_PX = 44;
 // Canvas measureText vs. actual DOM text layout can differ slightly (font hinting,
 // kerning, sub-pixel rounding), so pad estimates a bit to avoid clipping into ellipsis.
 const SAFETY_MARGIN_PX = 10;

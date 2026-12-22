@@ -17,6 +17,7 @@ import { useColumnAggregation } from "../../../../hooks/useColumnAggregation";
 import { useTableBehavior } from "../../../../hooks/useTableBehavior";
 import { useComparisonResultStore } from "../../../../store/comparisonResultStore";
 import { useFooterStore } from "../../../../store/footerStore";
+import { ROW_NUMBER_COLUMN_ID } from "../../../../store/smartDrillStore";
 import { useTabStore } from "../../../../store/tabStore";
 import { estimateColumnWidth } from "../../../../utils/columnWidthUtils";
 import { isNumericType } from "../../../../utils/formatUtils";
@@ -99,22 +100,24 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
   // Monitor column selections for aggregation metrics
   useColumnAggregation(tabId);
 
+  const sampleRowCount = Math.min(batchData.length, COLUMN_WIDTH_SAMPLE_SIZE);
+  const rowNumberDigits = String(batchData.length).length;
   const columns = useMemo<ColumnDef<unknown[]>[]>(() => {
     if (!schema || schema.length === 0) {
       return [];
     }
 
     const rowNumberColumn: ColumnDef<unknown[]> = {
-      id: "__row_number__",
+      id: ROW_NUMBER_COLUMN_ID,
       accessorFn: (_row: unknown[], index: number): number => index + 1,
       header: "#",
       enableSorting: false,
       enableGrouping: false,
       enableColumnFilter: false,
       enableGlobalFilter: false,
-      enableResizing: true,
-      size: 60,
-      minSize: 45,
+      enableResizing: false,
+      // Fits the highest row number: about 8px per digit plus the padding
+      size: Math.max(40, rowNumberDigits * 8 + 18),
     };
 
     const sampleRows = batchData.slice(0, COLUMN_WIDTH_SAMPLE_SIZE);
@@ -148,7 +151,7 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
     // until we've gathered enough of a sample (further rows shouldn't reshuffle
     // widths once a user may already be resizing columns).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schema, Math.min(batchData.length, COLUMN_WIDTH_SAMPLE_SIZE)]);
+  }, [schema, sampleRowCount, rowNumberDigits]);
 
   const pinnedColumnIds = useMemo(
     () =>
@@ -284,7 +287,7 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ searchText, tabId }) => {
         <>
           {row.getVisibleCells().map((cell: Cell<unknown[], unknown>) => {
             /**Don't map DataCell for row number column */
-            if (cell.column.id === "__row_number__") {
+            if (cell.column.id === ROW_NUMBER_COLUMN_ID) {
               return (
                 <RowNumberCell key={cell.id} cell={cell} rowIndex={rowIndex} />
               );

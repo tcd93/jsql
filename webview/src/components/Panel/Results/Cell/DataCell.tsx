@@ -4,7 +4,7 @@ import { useGlobalContextMenuStore } from "../../../../store/globalContextMenuSt
 import { useSmartDrillStore } from "../../../../store/smartDrillStore";
 import { useTabStore } from "../../../../store/tabStore";
 import { ComparisonResult } from "../../../../utils/comparisonUtils";
-import { formatCell } from "../../../../utils/formatUtils";
+import { formatCell, isNumericType } from "../../../../utils/formatUtils";
 import { CellContextMenu } from "./CellContextMenu";
 import styles from "./DataCell.module.css";
 
@@ -207,7 +207,9 @@ const DataCellFunc = ({
             : isUnmatched
               ? styles.addedCell
               : ""
-        } ${styles.pinned} ${isGrouped ? styles.groupedCell : ""}`}
+        } ${styles.pinned} ${isGrouped ? styles.groupedCell : ""} ${
+          isNumericType(type) ? styles.numeric : ""
+        }`}
         data-column-index={
           typeof dataColumnIndex === "number" ? dataColumnIndex : undefined
         }

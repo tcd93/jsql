@@ -86,6 +86,8 @@ export const handleStreamingQueryCompleteMessage = (
     });
     return;
   }
+  // The first tab opens when the query starts
+  const durationMs = Date.now() - tabs[0].timestamp;
   tabs.forEach((tab) => {
     console.debug(
       `StreamingQueryHandlers: Query complete for tab ${tab.id}. Total Rows: ${summary.totalRows}, Total Batches: ${summary.totalBatches}`,
@@ -98,6 +100,7 @@ export const handleStreamingQueryCompleteMessage = (
         rows: summary.totalRows,
         batches: summary.totalBatches,
         affectedRows: summary.affectedRows,
+        durationMs,
       },
       isLoading: false,
     });

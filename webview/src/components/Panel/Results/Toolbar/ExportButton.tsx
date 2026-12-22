@@ -8,6 +8,7 @@ import { useTabStore } from "../../../../store/tabStore";
 import { exportTableData } from "../../../../utils/exportUtils";
 import styles from "./ExportButton.module.css";
 import { ExportDropdownMenu } from "./ExportDropdownMenu";
+import buttonStyles from "./ToolbarButton.module.css";
 
 interface ExportButtonProps {
   currentTabId: string;
@@ -135,7 +136,7 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
         ? isLoading
           ? "Loading data..."
           : "No data to export"
-        : "Export data",
+        : "Export as CSV",
     [isButtonDisabled, isLoading]
   );
 
@@ -148,9 +149,7 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
       <div className={styles.exportButton}>
         {/* Main Export Button (Quick CSV Export) */}
         <button
-          className={`${styles.mainButton} ${
-            isButtonDisabled ? styles.disabled : ""
-          }`}
+          className={buttonStyles.button}
           onClick={handleQuickCSVExport}
           disabled={isButtonDisabled}
           title={buttonTitle}
@@ -158,15 +157,15 @@ const ExportButton: React.FC<ExportButtonProps> = ({ currentTabId }) => {
           {isExporting ? (
             <span className={styles.spinner} />
           ) : (
-            <FaDownload className={styles.icon} />
+            <FaDownload />
           )}
         </button>
 
         {/* Dropdown Toggle Button */}
         <button
-          className={`${styles.dropdownToggle} ${
-            isButtonDisabled ? styles.disabled : ""
-          } ${isExportDropdownOpen ? styles.open : ""}`}
+          className={`${buttonStyles.button} ${styles.toggle} ${
+            isExportDropdownOpen ? buttonStyles.active : ""
+          }`}
           onClick={toggleDropdown}
           disabled={isButtonDisabled}
           title="More export options"
