@@ -13,17 +13,17 @@ export type {
   SQLNamespace,
 } from "./types";
 
-export { TRACKED_KEYWORDS as STATEMENT_KEYWORDS } from "./constants";
-
-export { isOnlyComments, generateQueryTitle } from "./helpers";
+export { generateQueryTitle } from "./helpers";
 export {
   quoteSqlServerIdentifier,
   quoteSqlServerQualifiedIdentifier,
   quoteSqlServerColumnCompletion,
 } from "./identifiers";
 
-export { splitSqlQueries } from "./parser/splitQueries";
-export { findQueryAtCursor, findQueryRangeAtCursor } from "./parser/queryFinder";
+export { splitBatches } from "./parser/tokenizer";
+export { getPrefix, splitSqlQueries } from "./parser/statements";
+export { findQueryAtCursor } from "./parser/queryFinder";
+export { findDestructiveStatements } from "./destructive";
 
 export {
   flattenSchema,

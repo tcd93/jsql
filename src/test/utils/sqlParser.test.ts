@@ -1,5 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { splitSqlQueries } from "../../utils";
+import {
+  findQueryAtCursor,
+  getPrefix,
+  QueryPosition,
+  splitBatches,
+  splitSqlQueries,
+} from "../../utils";
+
+/** Statements inside blocks, which run as a whole */
+const flatten = (queries: QueryPosition[]): QueryPosition[] =>
+  queries.flatMap((query) =>
+    query.inner.length > 0 ? flatten(query.inner) : query
+  );
 
 describe("splitSqlQueries", () => {
   describe("Basic functionality", () => {
@@ -69,20 +81,20 @@ describe("splitSqlQueries", () => {
       expect(result[0].query).toBe(sql);
     });
 
-    it("should handle escaped single quotes with backslash", () => {
-      const sql = "SELECT 'test\\'s;data' FROM users;";
+    it("should not treat a backslash as escaping a single quote", () => {
+      const sql = "SELECT 'C:\\'; SELECT 'data' FROM users;";
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toBe(sql);
+      expect(result).toHaveLength(2);
+      expect(result[0].query).toBe("SELECT 'C:\\';");
     });
 
-    it("should handle escaped double quotes with backslash", () => {
-      const sql = 'SELECT "test\\"data;here" FROM users;';
+    it("should not treat a backslash as escaping a double quote", () => {
+      const sql = 'SELECT 1 AS "C:\\"; SELECT "data" FROM users;';
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toBe(sql);
+      expect(result).toHaveLength(2);
+      expect(result[0].query).toBe('SELECT 1 AS "C:\\";');
     });
 
     it("should handle doubled single quotes (SQL standard escape)", () => {
@@ -159,7 +171,7 @@ describe("splitSqlQueries", () => {
       const result = splitSqlQueries(sql);
 
       expect(result).toHaveLength(2);
-      expect(result[0].query).toContain("users -- end comment");
+      expect(result[0].query).toBe("SELECT * FROM users");
       expect(result[1].query).toContain("SELECT * FROM orders");
     });
   });
@@ -204,7 +216,7 @@ describe("splitSqlQueries", () => {
       const result = splitSqlQueries(sql);
 
       expect(result).toHaveLength(2);
-      expect(result[0].query).toBe("SELECT * FROM users /* comment */");
+      expect(result[0].query).toBe("SELECT * FROM users");
       expect(result[1].query).toBe("SELECT * FROM orders");
     });
 
@@ -319,7 +331,7 @@ describe("splitSqlQueries", () => {
       const result = splitSqlQueries(sql);
 
       expect(result).toHaveLength(2);
-      expect(result[0].query).toBe("SELECT * FROM users\n-- just a comment");
+      expect(result[0].query).toBe("SELECT * FROM users");
       expect(result[1].query).toBe("SELECT * FROM orders");
     });
 
@@ -482,7 +494,7 @@ describe("splitSqlQueries", () => {
       const result = splitSqlQueries(sql);
 
       expect(result).toHaveLength(1);
-      expect(result[0].query).toBe(sql);
+      expect(result[0].query).toBe("SELECT * FROM users");
     });
 
     it("should handle very long query", () => {
@@ -831,12 +843,15 @@ describe("splitSqlQueries", () => {
       expect(result[1].query).toBe("DELETE FROM users");
     });
 
-    it("should ignore CREATE statements", () => {
+    it("should handle CREATE statements", () => {
       const sql = "CREATE TABLE users (id INT) SELECT * FROM orders";
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toBe("SELECT * FROM orders");
+      expect(result).toHaveLength(2);
+      expect(result[0].query).toBe(
+        "CREATE TABLE users (id INT)"
+      );
+      expect(result[1].query).toBe("SELECT * FROM orders");
     });
 
     it("should handle mixed semicolons and keywords", () => {
@@ -859,11 +874,13 @@ describe("splitSqlQueries", () => {
       expect(result[1].query).toBe("SELECT * FROM orders");
     });
 
-    it("should ignore EXEC/EXECUTE statements", () => {
+    it("should handle EXEC/EXECUTE statements", () => {
       const sql = "EXEC sp_help EXECUTE sp_who2";
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(0);
+      expect(result).toHaveLength(2);
+      expect(result[0].query).toBe("EXEC sp_help");
+      expect(result[1].query).toBe("EXECUTE sp_who2");
     });
 
     it("should not treat table hints WITH (NOLOCK) as statement boundary", () => {
@@ -998,12 +1015,15 @@ describe("splitSqlQueries", () => {
       expect(result[0].query).toBe(sql);
     });
 
-    it("should ignore TRUNCATE statements", () => {
+    it("should handle TRUNCATE statements", () => {
       const sql = "TRUNCATE TABLE logs SELECT * FROM logs";
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toContain("SELECT * FROM logs");
+      expect(result).toHaveLength(2);
+      expect(result[0].query).toBe(
+        "TRUNCATE TABLE logs"
+      );
+      expect(result[1].query).toContain("SELECT * FROM logs");
     });
 
     it("should ignore DECLARE and extract only SELECT", () => {
@@ -1014,12 +1034,15 @@ describe("splitSqlQueries", () => {
       expect(result[0].query).toContain("SELECT @var");
     });
 
-    it("should ignore USE and extract only SELECT", () => {
+    it("should handle USE and SELECT separately", () => {
       const sql = "USE database_name SELECT * FROM users";
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toContain("SELECT * FROM users");
+      expect(result).toHaveLength(2);
+      expect(result[0].query).toBe(
+        "USE database_name"
+      );
+      expect(result[1].query).toContain("SELECT * FROM users");
     });
 
     it("should handle very large MERGE statement and SELECT separately", () => {
@@ -1088,18 +1111,18 @@ describe("splitSqlQueries", () => {
 
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toContain("SELECT * FROM users");
+      expect(result).toHaveLength(2);
+      expect(result[1].query).toContain("SELECT * FROM users");
     });
 
-    it("should ignore very long CREATE...WITH statement and extract SELECT", () => {
+    it("should handle very long CREATE...WITH statement and SELECT separately", () => {
       // Create a CREATE TABLE with a long definition before WITH clause
       const sql = `CREATE TABLE my_very_long_table_name_that_exceeds_fifty_characters_easily (id INT) WITH (DATA_COMPRESSION = ROW) SELECT * FROM orders`;
 
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toContain("SELECT * FROM orders");
+      expect(result).toHaveLength(2);
+      expect(result[1].query).toContain("SELECT * FROM orders");
     });
   });
 
@@ -1114,11 +1137,13 @@ describe("splitSqlQueries", () => {
         END CATCH
         SELECT * FROM orders
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
-      expect(result).toHaveLength(2);
+      expect(queries).toHaveLength(2);
+      expect(result).toHaveLength(3);
       expect(result[0].query).toBe("SELECT * FROM users");
-      expect(result[1].query).toBe("SELECT * FROM orders");
+      expect(result[2].query).toBe("SELECT * FROM orders");
     });
 
     it("should handle IF ... ELSE statements", () => {
@@ -1129,8 +1154,10 @@ describe("splitSqlQueries", () => {
           SELECT 'No users found'
         END
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(1);
       expect(result).toHaveLength(2);
       expect(result[0].query).toBe("SELECT 'Users exist'");
       expect(result[1].query).toBe("SELECT 'No users found'");
@@ -1148,8 +1175,10 @@ describe("splitSqlQueries", () => {
         END
         SELECT * FROM products
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(2);
       expect(result).toHaveLength(3);
       expect(result[0].query).toBe("SELECT * FROM users");
       expect(result[1].query).toBe("SELECT * FROM orders");
@@ -1165,8 +1194,10 @@ describe("splitSqlQueries", () => {
         END
         SELECT * FROM orders
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(2);
       expect(result).toHaveLength(3);
       expect(result[0].query).toBe("SELECT TOP 1 * FROM users");
       expect(result[1].query).toBe("DELETE TOP (1) FROM users");
@@ -1181,8 +1212,10 @@ describe("splitSqlQueries", () => {
         END
         SELECT * FROM orders
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(2);
       expect(result).toHaveLength(2);
       expect(result[0].query).toBe("SELECT * FROM users");
       expect(result[1].query).toBe("SELECT * FROM orders");
@@ -1197,15 +1230,17 @@ describe("splitSqlQueries", () => {
         ELSE
           SELECT 'Inactive'
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(1);
       expect(result).toHaveLength(3);
       expect(result[0].query).toBe("SELECT 'Active'");
       expect(result[1].query).toBe("SELECT 'Pending'");
       expect(result[2].query).toBe("SELECT 'Inactive'");
     });
 
-    it("should ignore PRINT statements", () => {
+    it("should handle PRINT statements", () => {
       const sql = `
         PRINT 'Starting process'
         SELECT * FROM users
@@ -1213,8 +1248,8 @@ describe("splitSqlQueries", () => {
       `;
       const result = splitSqlQueries(sql);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].query).toBe("SELECT * FROM users");
+      expect(result).toHaveLength(3);
+      expect(result[1].query).toBe("SELECT * FROM users");
     });
 
     it("should handle mixed control flow with CASE expressions", () => {
@@ -1228,8 +1263,10 @@ describe("splitSqlQueries", () => {
           SELECT status FROM users WHERE status IN ('active', 'inactive')
         END
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(1);
       expect(result).toHaveLength(2);
       expect(result[0].query).toBe(
         "UPDATE users SET status = CASE WHEN active = 1 THEN 'active' ELSE 'inactive' END"
@@ -1250,8 +1287,10 @@ describe("splitSqlQueries", () => {
           SELECT ERROR_NUMBER() AS ErrorNumber
         END CATCH
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(1);
       expect(result).toHaveLength(4);
       expect(result[0].query).toBe("SELECT * FROM users");
       expect(result[1].query).toBe("UPDATE users SET last_login = GETDATE()");
@@ -1270,8 +1309,10 @@ describe("splitSqlQueries", () => {
           SELECT 'Error';
         END CATCH;
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(1);
       expect(result).toHaveLength(2);
       expect(result[0].query).toBe("SELECT * FROM users;");
       expect(result[1].query).toBe("SELECT 'Error';");
@@ -1373,8 +1414,10 @@ describe("splitSqlQueries", () => {
           SELECT ERROR_MESSAGE()
         END CATCH
       `;
-      const result = splitSqlQueries(sql);
+      const queries = splitSqlQueries(sql);
+      const result = flatten(queries);
 
+      expect(queries).toHaveLength(1);
       expect(result).toHaveLength(5);
       expect(result[0].query).toBe(
         "SELECT * FROM batch WHERE batch_id = @counter"
@@ -1386,5 +1429,91 @@ describe("splitSqlQueries", () => {
       expect(result[3].query).toBe("SELECT * FROM archived_batch");
       expect(result[4].query).toBe("SELECT ERROR_MESSAGE()");
     });
+  });
+});
+
+describe("statement boundaries", () => {
+  // Each entry is a script written as the statements it should be split into
+  it.each<[string, string[]]>([
+    ["set operators", ["SELECT 1 EXCEPT SELECT 2 INTERSECT SELECT 3", "SELECT 4"]],
+    ["UNION and comments", ["SELECT 1 UNION /* a */ ALL -- b\nSELECT 2", "SELECT 3"]],
+    ["MERGE actions", ["MERGE t USING s ON t.a = s.a WHEN MATCHED THEN UPDATE SET a = 1 WHEN NOT MATCHED BY SOURCE THEN DELETE;", "SELECT 1"]],
+    ["CTE and MERGE", ["WITH c AS (SELECT 1 a) MERGE t USING c ON t.a = c.a WHEN MATCHED THEN DELETE;", "SELECT 1"]],
+    ["INSERT ... EXEC", ["INSERT INTO t EXEC p", "SELECT 1"]],
+    ["INSERT ... SELECT", ["INSERT INTO t (a) SELECT 1", "SELECT 2"]],
+    ["FOR UPDATE", ["SELECT * FROM t FOR UPDATE", "SELECT 1"]],
+    ["ON CONFLICT", ["INSERT INTO t VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 1 RETURNING *", "SELECT 1"]],
+    ["foreign key actions", ["ALTER TABLE a ADD FOREIGN KEY (b) REFERENCES c (b) ON DELETE SET NULL ON UPDATE CASCADE", "SELECT 1"]],
+    ["permissions", ["GRANT SELECT, DELETE ON t TO u", "SELECT 1"]],
+    ["ALTER and DROP", ["ALTER TABLE a DROP COLUMN b", "DROP TABLE IF EXISTS c", "ALTER TABLE d ALTER COLUMN e int"]],
+    ["DROP and IF", ["DROP TABLE IF EXISTS t", "IF EXISTS (SELECT 1) SELECT 2"]],
+    ["OFFSET ... FETCH", ["SELECT * FROM t ORDER BY 1 OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY", "SELECT 1"]],
+    ["IF ... ELSE", ["IF 1 = 1 SELECT 1; ELSE SELECT 2;", "SELECT 3"]],
+    ["transaction", ["BEGIN TRAN UPDATE t SET a = 1 ROLLBACK", "SELECT 1"]],
+    ["transaction with TRY", ["BEGIN TRAN BEGIN TRY DELETE FROM t COMMIT END TRY BEGIN CATCH ROLLBACK END CATCH", "SELECT 1"]],
+    ["PostgreSQL transaction", ["BEGIN; UPDATE t SET a = 1; COMMIT;", "SELECT 1;"]],
+    ["dollar quotes", ["DO $$ BEGIN DELETE FROM t; END $$;", "SELECT 1"]],
+    ["PostgreSQL function", ["CREATE FUNCTION f() RETURNS int AS $x$ SELECT 1; $x$ LANGUAGE sql;", "SELECT 2"]],
+    ["half-typed query", ["SELECT * FROM t WHERE", "SELECT 1"]],
+    ["half-typed column", ["SELECT a, FROM t", "SELECT x. FROM t x", "SELECT 1"]],
+    ["quoted names", ["SELECT 1 AS [select ;], t.[from] FROM t", "SELECT 1"]],
+  ])("should handle %s", (_, statements) => {
+    const queries = splitSqlQueries(statements.join("\n"));
+
+    expect(queries.map(({ query }) => query)).toEqual(statements);
+  });
+
+  it("should run a procedure definition to the end of its batch", () => {
+    const procedure =
+      "CREATE OR ALTER PROC p @a AS int WITH EXECUTE AS OWNER AS SET NOCOUNT ON; SELECT 1; SELECT 2";
+    const queries = splitSqlQueries(`${procedure}\nGO\nEXEC p`);
+
+    expect(queries.map(({ query }) => query)).toEqual([procedure, "EXEC p"]);
+  });
+
+  it("should split at GO only when it is alone on its line", () => {
+    const batches = splitBatches(
+      "SELECT 1\r\nGO -- first\r\nSELECT 'a\nGO\nb' go\ngo 5\n/*\nGO\n*/ SELECT 3"
+    );
+
+    expect(batches).toEqual(["SELECT 1", "SELECT 'a\nGO\nb' go", "SELECT 3"]);
+  });
+});
+
+describe("getPrefix", () => {
+  const sql = `DECLARE @a int = 1
+DECLARE @unused int
+DECLARE @b int;
+SET @b = @a + 1
+SELECT 1
+SELECT @B
+GO
+SELECT @b`;
+
+  it("should only contain what the query needs from its batch", () => {
+    const queries = splitSqlQueries(sql);
+
+    expect(queries.map((query) => getPrefix([query]))).toEqual([
+      "",
+      "DECLARE @a int = 1;\nDECLARE @b int;\nSET @b = @a + 1;\n",
+      "",
+    ]);
+  });
+
+  it("should not repeat what stands between queries that run together", () => {
+    const queries = splitSqlQueries(
+      "DECLARE @a int; SELECT @a; DECLARE @b int; SELECT @a, @b"
+    );
+
+    expect(getPrefix(queries)).toBe("DECLARE @a int;\n");
+  });
+});
+
+describe("findQueryAtCursor", () => {
+  it("should find the whole block, and nothing between queries", () => {
+    const sql = "BEGIN SELECT 1 END\n\n\nSELECT 2";
+
+    expect(findQueryAtCursor(sql, 8)?.query).toBe("BEGIN SELECT 1 END");
+    expect(findQueryAtCursor(sql, 20)).toBeUndefined();
   });
 });

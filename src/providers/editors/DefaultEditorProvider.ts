@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { getService, MetadataCacheService } from "../../services";
 import { ConnectionProfile, ExtensionToWebviewMessage } from "../../types";
-import { findQueryRangeAtCursor } from "../../utils";
+import { findQueryAtCursor, getPrefix } from "../../utils";
 import { SqlCodeLensProvider } from "../SqlCodeLensProvider";
 import { SqlCompletionProvider } from "../SqlCompletionProvider";
 import { BaseEditorProvider } from "./BaseEditorProvider";
@@ -245,18 +245,10 @@ export class DefaultEditorProvider extends BaseEditorProvider {
       return;
     }
 
-    const text = document.getText().trim();
-    if (!text) {
-      this.outputService.showWarning("No query to execute");
-      return;
-    }
-    for (const query of this.splitTextAtKeyword(text)) {
-      await this.executeStreamingQueryHandler.executeStreamingQuery(
-        crypto.randomUUID(),
-        query,
-        document
-      );
-    }
+    await this.executeStreamingQueryHandler.executeBatches(
+      document.getText(),
+      document
+    );
   }
 
   async executeQueryAtCursor(
@@ -278,38 +270,31 @@ export class DefaultEditorProvider extends BaseEditorProvider {
 
     // If there's selected text, execute that
     if (!selection.isEmpty) {
-      const text = document.getText(selection).trim();
-      if (!text) {
-        this.outputService.showWarning("No query to execute");
-        return;
-      }
-      for (const query of this.splitTextAtKeyword(text)) {
-        await this.executeStreamingQueryHandler.executeStreamingQuery(
-          crypto.randomUUID(),
-          query,
-          document,
-          selection,
-          connectionProfile
-        );
-      }
+      await this.executeStreamingQueryHandler.executeBatches(
+        document.getText(selection),
+        document,
+        selection,
+        connectionProfile
+      );
     } else {
       // If no selection, find the query at cursor position
       const cursorPosition = document.offsetAt(editor.selection.active);
       const fullText = document.getText();
-      const queryRange = findQueryRangeAtCursor(fullText, cursorPosition);
-      if (!queryRange) {
+      const query = findQueryAtCursor(fullText, cursorPosition);
+      if (!query) {
         return;
       }
       const selection = new vscode.Selection(
-        document.positionAt(queryRange.from),
-        document.positionAt(queryRange.to)
+        document.positionAt(query.startPosition),
+        document.positionAt(query.endPosition)
       );
       await this.executeStreamingQueryHandler.executeStreamingQuery(
         crypto.randomUUID(),
-        queryRange.query,
+        query.query,
         document,
         selection,
-        connectionProfile
+        connectionProfile,
+        getPrefix([query])
       );
     }
   }

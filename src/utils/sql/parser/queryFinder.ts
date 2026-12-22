@@ -2,55 +2,40 @@
  * Query finding utilities
  */
 
-import { splitSqlQueries } from "./splitQueries";
+import { QueryPosition } from "../types";
+import { parseStatements, splitSqlQueries } from "./statements";
+
+const findAt = (
+  statements: QueryPosition[],
+  cursorPosition: number,
+): QueryPosition | undefined =>
+  statements.find(
+    ({ startPosition, endPosition }) =>
+      cursorPosition >= startPosition && cursorPosition <= endPosition,
+  );
 
 /**
- * Finds the query that contains the given cursor position
+ * Finds the runnable query at the given cursor position
  */
 export function findQueryAtCursor(
   text: string,
-  cursorPosition: number
-): string | undefined {
-  const queries = splitSqlQueries(text);
-
-  for (const queryInfo of queries) {
-    if (
-      cursorPosition >= queryInfo.startPosition &&
-      cursorPosition <= queryInfo.endPosition
-    ) {
-      return queryInfo.query;
-    }
-  }
-
-  return;
+  cursorPosition: number,
+): QueryPosition | undefined {
+  return findAt(splitSqlQueries(text), cursorPosition);
 }
 
 /**
- * Finds the SQL query range at the given cursor position
+ * Finds the single statement at the cursor, also inside a block or procedure
  */
-export function findQueryRangeAtCursor(
+export function findInnermostStatement(
   text: string,
-  cursorPos: number
-): { from: number; to: number; query: string } | null {
-  const queryAtCursor = findQueryAtCursor(text, cursorPos);
-  if (!queryAtCursor) {
-    return null;
+  cursorPosition: number,
+): QueryPosition | undefined {
+  let found = findAt(parseStatements(text), cursorPosition);
+  let next = found;
+  while (next) {
+    found = next;
+    next = findAt(next.inner, cursorPosition);
   }
-
-  const queries = splitSqlQueries(text);
-
-  for (const queryInfo of queries) {
-    if (
-      cursorPos >= queryInfo.startPosition &&
-      cursorPos <= queryInfo.endPosition
-    ) {
-      return {
-        from: queryInfo.startPosition,
-        to: queryInfo.endPosition,
-        query: queryInfo.query,
-      };
-    }
-  }
-
-  return null;
+  return found;
 }

@@ -4,10 +4,13 @@ import { getVSCodeAPI } from "../utils/vscode";
 
 const vscode = getVSCodeAPI();
 
-export const executeQuery = async (specificQuery?: string): Promise<void> => {
+/** @param prefix Sent before the query, but not shown as part of it */
+export const executeQuery = async (
+  specificQuery?: string,
+  prefix = "",
+): Promise<void> => {
   const { content } = useEditorStore.getState();
   const queryToExecute = specificQuery ?? content;
-  const queryId = crypto.randomUUID();
 
   if (!queryToExecute.trim()) {
     return;
@@ -18,7 +21,7 @@ export const executeQuery = async (specificQuery?: string): Promise<void> => {
     type: "wv.executeStreamingQuery",
     payload: {
       query: queryToExecute,
-      queryId,
+      prefix,
     },
   };
   vscode.postMessage(message);

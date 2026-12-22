@@ -1,46 +1,52 @@
 /**
- * SQL statement keywords and constants
+ * SQL keywords for finding where statements begin
  */
+
+const words = (list: string): Set<string> => new Set(list.split(" "));
+
+/** Reserved words that start a statement, even without a semicolon before them */
+export const STATEMENT_KEYWORDS = words(
+  "SELECT WITH INSERT UPDATE DELETE MERGE CREATE ALTER DROP TRUNCATE DECLARE SET EXEC EXECUTE USE " +
+    "BEGIN IF WHILE PRINT RAISERROR RETURN BREAK CONTINUE GOTO WAITFOR COMMIT ROLLBACK SAVE GRANT " +
+    "REVOKE DENY BACKUP RESTORE DBCC KILL OPEN CLOSE FETCH DEALLOCATE CHECKPOINT RECONFIGURE " +
+    "SHUTDOWN BULK REVERT SETUSER READTEXT WRITETEXT UPDATETEXT",
+);
+
+/** Words that are also valid names, so they only start a statement where one is expected */
+export const WEAK_STATEMENT_KEYWORDS = words(
+  "THROW ENABLE DISABLE ADD VALUES EXPLAIN ANALYZE VACUUM CALL DO COPY SHOW REFRESH COMMENT LOCK " +
+    "REINDEX CLUSTER START ABORT SAVEPOINT RELEASE LISTEN NOTIFY RESET SEND RECEIVE GET MOVE END",
+);
 
 /**
- * SQL statement keywords that typically start a new query
- * Includes SELECT (with CTEs using WITH), INSERT, UPDATE, DELETE, and MERGE
+ * Words after which a statement keyword continues the current statement.
+ * "UPDATE" after "THEN" belongs to a MERGE, for example.
  */
-export const TRACKED_KEYWORDS = [
-  "SELECT",
-  "WITH",
-  "INSERT",
-  "UPDATE",
-  "DELETE",
-  "MERGE",
-] as const;
+export const CONTINUES_AFTER: Record<string, Set<string>> = {
+  SELECT: words("UNION ALL EXCEPT INTERSECT DISTINCT FOR"),
+  INSERT: words("THEN AFTER BEFORE OF OR FOR ON BULK"),
+  UPDATE: words("THEN AFTER BEFORE OF OR FOR ON DO KEY IF"),
+  DELETE: words("THEN AFTER BEFORE OF OR FOR ON"),
+  SET: words("CHARACTER"),
+  FETCH: words("ROWS ROW"),
+  EXECUTE: words("WITH"),
+  EXEC: words("WITH"),
+  ALTER: words("OR"),
+  WITH: words("FOR"),
+  GRANT: words("WITH REVOKE"),
+  ROLLBACK: words("WITH"),
+  BULK: words("INSERT"),
+};
 
-/**
- * Keywords that start statements to be ignored/skipped
- */
-export const NON_TRACKED_KEYWORDS = [
-  "CREATE",
-  "DROP",
-  "ALTER",
-  "TRUNCATE",
-  "DECLARE",
-  "SET",
-  "EXECUTE",
-  "EXEC",
-  "USE",
-  "BEGIN",
-  "IF",
-  "TRY",
-  "CATCH",
-  "WHILE",
-  "PRINT",
-] as const;
+/** Objects that a new CREATE, ALTER or DROP can follow with, unlike `ALTER TABLE t DROP COLUMN` */
+export const OBJECT_KEYWORDS = words(
+  "TABLE VIEW PROC PROCEDURE FUNCTION TRIGGER INDEX DATABASE SCHEMA TYPE SEQUENCE SYNONYM LOGIN USER " +
+    "ROLE STATISTICS UNIQUE CLUSTERED NONCLUSTERED ASSEMBLY CERTIFICATE EXTENSION MATERIALIZED TEMP " +
+    "TEMPORARY OR RULE AGGREGATE QUEUE SERVICE CONTRACT MESSAGE ROUTE ENDPOINT PARTITION " +
+    "FULLTEXT XML SPATIAL SERVER AUTHORIZATION RESOURCE WORKLOAD EVENT EXTERNAL SYMMETRIC ASYMMETRIC " +
+    "MASTER CREDENTIAL APPLICATION BROKER REMOTE SEARCH SECURITY SELECTIVE SIGNATURE CRYPTOGRAPHIC " +
+    "COLUMNSTORE JSON VECTOR AVAILABILITY",
+);
 
-/**
- * Keywords that should be skipped only when not inside a CASE expression
- */
-export const CONTEXT_DEPENDENT_KEYWORDS = [
-  "ELSE",
-  "END",
-] as const;
-
+/** Objects whose definition runs to the end of the batch in T-SQL */
+export const MODULE_KEYWORDS = words("PROC PROCEDURE FUNCTION TRIGGER");

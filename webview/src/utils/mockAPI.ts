@@ -3,7 +3,6 @@ import {
   ExecuteStreamingQueryDataMessage,
   ExecuteStreamingQueryCompleteMessage,
   WebviewMessage,
-  ExecuteStreamingQueryMessage,
 } from "@src/types";
 import { VSCodeAPI } from "./vscode";
 
@@ -429,8 +428,7 @@ export const mockVscodeApi: VSCodeAPI = {
         );
       }, 600);
     } else if (message.type === "wv.executeStreamingQuery") {
-      const executeMessage = message as ExecuteStreamingQueryMessage;
-      const queryId = executeMessage.payload?.queryId ?? "mock-query-id";
+      const queryId = crypto.randomUUID();
       const tabId = crypto.randomUUID();
       const generatedQuery = `SELECT * FROM mock`;
 

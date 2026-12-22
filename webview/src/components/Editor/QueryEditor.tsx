@@ -14,6 +14,7 @@ import {
   detectSqlContextAction,
   findQueryAtCursor,
   flattenSchema,
+  getPrefix,
   quoteSqlServerColumnCompletion,
   quoteSqlServerQualifiedIdentifier,
   SQLNamespace,
@@ -54,7 +55,9 @@ const QueryEditor: React.FC<{
       const fullText = editor.state.doc.toString();
       const queryAtCursor = findQueryAtCursor(fullText, cursorPosition);
 
-      executeQuery(queryAtCursor);
+      if (queryAtCursor) {
+        executeQuery(queryAtCursor.query, getPrefix([queryAtCursor]));
+      }
     }
   }, []);
 

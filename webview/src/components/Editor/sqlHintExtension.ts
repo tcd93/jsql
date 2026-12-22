@@ -8,7 +8,7 @@ import {
   WidgetType,
   PluginValue,
 } from "@codemirror/view";
-import { findQueryRangeAtCursor } from "@src/utils";
+import { findQueryAtCursor } from "@src/utils";
 
 // Widget for the inline hint
 class SQLHintWidget extends WidgetType {
@@ -41,15 +41,17 @@ function buildDecorations(view: EditorView): DecorationSet {
   if (selection.empty) {
     const cursorPos = selection.head;
     const docText = doc.toString();
-    const queryRange = findQueryRangeAtCursor(docText, cursorPos);
+    const query = findQueryAtCursor(docText, cursorPos);
 
-    if (queryRange) {
+    if (query) {
       // Add highlighting for the SQL block
       const highlightMark = Decoration.mark({
         class: "sql-block-highlight",
       });
 
-      decorations.push(highlightMark.range(queryRange.from, queryRange.to));
+      decorations.push(
+        highlightMark.range(query.startPosition, query.endPosition),
+      );
 
       // Add inline hint at the cursor line
       const cursorLine = doc.lineAt(cursorPos);

@@ -2,7 +2,7 @@
  * SQL context detection and table parsing
  */
 
-import { findQueryRangeAtCursor } from "../parser/queryFinder";
+import { findInnermostStatement } from "../parser/queryFinder";
 import { SQLContext, TableInfo, SQLNamespace } from "../types";
 
 /**
@@ -112,14 +112,14 @@ export function detectSqlContextAction(
   documentText: string,
   cursorOffset: number
 ): SQLContext | null {
-  const queryRange = findQueryRangeAtCursor(documentText, cursorOffset);
-  if (!queryRange) {
+  const statement = findInnermostStatement(documentText, cursorOffset);
+  if (!statement) {
     return null;
   }
 
   // Get the text before cursor and normalize into one line
   const before = documentText
-    .slice(queryRange.from, cursorOffset)
+    .slice(statement.startPosition, cursorOffset)
     .replace(/\n/g, " ");
 
   // Check for table context (FROM, JOIN, etc.)
@@ -137,6 +137,6 @@ export function detectSqlContextAction(
   }
 
   // Otherwise, return column context
-  const tablesInContext = parseText(queryRange.query);
+  const tablesInContext = parseText(statement.query);
   return { actionType: "list_column", tablesInContext };
 }

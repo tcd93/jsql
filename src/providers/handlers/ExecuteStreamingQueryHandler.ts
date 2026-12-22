@@ -17,19 +17,36 @@ import {
   ExecuteStreamingQueryErrorMessage,
   ExecuteStreamingQueryInfoMessage,
 } from "../../types";
+import { findDestructiveStatements, splitBatches } from "../../utils";
 
 export interface ExecuteStreamingQueryHandler {
   handleExecuteStreamingQuery(
     payload: QueryRequest,
     context: vscode.TextDocument
   ): Promise<void>;
-  executeStreamingQuery(
-    query: string,
-    queryId: string,
+  /**
+   * Run each GO batch of `text`, until one isn't allowed to start
+   * @param prefix Sent before each batch, but not shown as part of it
+   */
+  executeBatches(
+    text: string,
     context: vscode.TextDocument,
     selection?: vscode.Selection,
-    connectionProfile?: ConnectionProfile
+    connectionProfile?: ConnectionProfile,
+    prefix?: string
   ): Promise<void>;
+  /**
+   * @param prefix Sent before the query, but not shown as part of it
+   * @returns false if the query wasn't allowed to start: no connection, or the user declined
+   */
+  executeStreamingQuery(
+    queryId: string,
+    query: string,
+    context: vscode.TextDocument,
+    selection?: vscode.Selection,
+    connectionProfile?: ConnectionProfile,
+    prefix?: string
+  ): Promise<boolean>;
 }
 
 export class ExecuteStreamingQueryHandlerImpl
@@ -53,8 +70,68 @@ export class ExecuteStreamingQueryHandlerImpl
     payload: QueryRequest,
     context: vscode.TextDocument
   ): Promise<void> {
-    const { queryId } = payload;
-    await this.executeStreamingQuery(payload.query, queryId, context);
+    const { query, prefix } = payload;
+    await this.executeBatches(query, context, undefined, undefined, prefix);
+  }
+
+  public async executeBatches(
+    text: string,
+    context: vscode.TextDocument,
+    selection?: vscode.Selection,
+    connectionProfile?: ConnectionProfile,
+    prefix?: string
+  ): Promise<void> {
+    const batches = splitBatches(text);
+    if (batches.length === 0) {
+      this.outputService.showWarning("No query to execute");
+    }
+    for (const batch of batches) {
+      const started = await this.executeStreamingQuery(
+        crypto.randomUUID(),
+        batch,
+        context,
+        selection,
+        connectionProfile,
+        prefix
+      );
+      if (!started) {
+        return;
+      }
+    }
+  }
+
+  /** Ask before running statements that delete data */
+  private async confirmDestructive(
+    query: string,
+    profile: ConnectionProfile
+  ): Promise<boolean> {
+    const statements = findDestructiveStatements(query);
+    if (statements.length === 0) {
+      return true;
+    }
+    const target = [profile.host, profile.database].filter(Boolean).join(" / ");
+    const warning = "This can't be undone from JSQL.";
+    const isSingle = statements.length === 1;
+    const answer = await vscode.window.showWarningMessage(
+      isSingle
+        ? `Run ${statements[0]} on ${target}?`
+        : `Run ${statements.length} statements that delete or overwrite data on ${target}?`,
+      {
+        modal: true,
+        detail: isSingle
+          ? warning
+          : [
+              ...statements.slice(0, 10).map((statement) => `• ${statement}`),
+              ...(statements.length > 10
+                ? [`• and ${statements.length - 10} more`]
+                : []),
+              "",
+              warning,
+            ].join("\n"),
+      },
+      "Run"
+    );
+    return answer === "Run";
   }
 
   public async executeStreamingQuery(
@@ -62,8 +139,9 @@ export class ExecuteStreamingQueryHandlerImpl
     query: string,
     context: vscode.TextDocument,
     selection?: vscode.Selection,
-    connectionProfile?: ConnectionProfile
-  ): Promise<void> {
+    connectionProfile?: ConnectionProfile,
+    prefix = ""
+  ): Promise<boolean> {
     // The first result set uses the tab opened below, each further one gets a new tab
     // assuming predictable streaming order: recordset > rows > next recordset > rows...
     let tabId = queryId;
@@ -84,7 +162,10 @@ export class ExecuteStreamingQueryHandlerImpl
         },
       };
       this.messageService.invoke(message);
-      return;
+      return false;
+    }
+    if (!(await this.confirmDestructive(query, profile))) {
+      return false;
     }
     try {
       // Give feedback before connecting, which can take a while
@@ -99,7 +180,7 @@ export class ExecuteStreamingQueryHandlerImpl
         preserveFocus: Boolean(selection),
       });
       if (!this.queryStateManager.isRunning(queryId)) {
-        return;
+        return true;
       }
       this.messageService.invoke({
         type: "ext.queryRunningChanged",
@@ -109,12 +190,12 @@ export class ExecuteStreamingQueryHandlerImpl
       // Connect separately, so a query cancelled meanwhile is never sent
       await this.connectionService.createConnectionPool(profile, context);
       if (!this.queryStateManager.isRunning(queryId)) {
-        return;
+        return true;
       }
 
       const abort = await this.connectionService.executeStreamingQuery(
         queryId,
-        query,
+        prefix + query,
         profile,
         {
           onSchema: (schema) => {
@@ -223,7 +304,7 @@ export class ExecuteStreamingQueryHandlerImpl
         "ERROR"
       );
       if (!this.queryStateManager.isRunning(queryId)) {
-        return;
+        return true;
       }
       const message: ExecuteStreamingQueryErrorMessage = {
         type: "ext.streamingQueryError",
@@ -237,5 +318,6 @@ export class ExecuteStreamingQueryHandlerImpl
       this.messageService.invoke(message);
       this.queryStateManager.errorQuery(queryId);
     }
+    return true;
   }
 }

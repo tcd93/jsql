@@ -1,6 +1,7 @@
 export interface QueryRequest {
   query: string;
-  queryId: string;
+  /** Sent before the query, but not shown as part of it */
+  prefix: string;
 }
 
 export interface FindTablesRequest {

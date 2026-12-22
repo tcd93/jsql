@@ -3,20 +3,6 @@
  */
 
 /**
- * Checks if a query contains only comments and whitespace
- */
-export function isOnlyComments(query: string): boolean {
-  // Remove all comments and check if only whitespace/semicolons remain
-  const withoutComments = query
-    .replace(/--.*$/gm, "") // Remove line comments
-    .replace(/\/\*[\s\S]*?\*\//g, "") // Remove block comments
-    .replace(/;/g, "") // Remove semicolons
-    .trim();
-
-  return withoutComments === "";
-}
-
-/**
  * Generates a meaningful title for a query based on its content
  */
 export function generateQueryTitle(query: string): string {

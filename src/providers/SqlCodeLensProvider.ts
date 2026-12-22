@@ -8,15 +8,36 @@ import {
   QueryStateManager,
 } from "../services";
 import { ConnectionProfile } from "../types";
-import { splitSqlQueries, isOnlyComments } from "../utils";
+import { getPrefix, QueryPosition, splitSqlQueries } from "../utils";
 
 export type ExecuteQueryCallback = (
   queryId: string,
   queryText: string,
   document: vscode.TextDocument,
   selection?: vscode.Selection,
-  connectionProfile?: ConnectionProfile
-) => Promise<void>;
+  connectionProfile?: ConnectionProfile,
+  prefix?: string
+) => Promise<unknown>;
+
+/** Text to run, with its position in the document */
+type RunTarget = Pick<QueryPosition, "query" | "startPosition" | "endPosition"> & {
+  prefix: string;
+};
+
+/**
+ * The command is only set in `resolveCodeLens`, when the lens becomes visible; VS Code doesn't call
+ * that for a lens that already has one.
+ */
+class QueryCodeLens extends vscode.CodeLens {
+  constructor(
+    /** Lenses on a line share it, as VS Code sorts them by its start */
+    range: vscode.Range,
+    public readonly pendingCommand: vscode.Command,
+    public readonly queryRange: vscode.Range
+  ) {
+    super(range);
+  }
+}
 
 export class SqlCodeLensProvider implements vscode.CodeLensProvider {
   private readonly _onDidChangeCodeLenses = new vscode.EventEmitter<void>();
@@ -54,7 +75,8 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
           queryText: string,
           documentUri: string,
           startPosition: number,
-          endPosition: number
+          endPosition: number,
+          prefix: string
         ) => {
           const document = vscode.workspace.textDocuments.find(
             (doc) => doc.uri.toString() === documentUri
@@ -67,7 +89,12 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
             document.positionAt(endPosition)
           );
 
-          this.executeQueryFromCodeLens(queryText, documentUri, selection);
+          this.executeQueryFromCodeLens(
+            queryText,
+            documentUri,
+            selection,
+            prefix
+          );
         }
       )
     );
@@ -81,14 +108,16 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
           documentUri: string,
           prioritizeMssqlExtension = true,
           startPosition: number,
-          endPosition: number
+          endPosition: number,
+          prefix: string
         ) => {
           this.selectConnectionAndRunQuery(
             queryText,
             documentUri,
             prioritizeMssqlExtension,
             startPosition,
-            endPosition
+            endPosition,
+            prefix
           );
         }
       )
@@ -115,6 +144,7 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
     queryText: string,
     documentUri: string,
     selection: vscode.Selection,
+    prefix: string,
     connectionProfile?: ConnectionProfile
   ): Promise<void> {
     // Find the document by URI
@@ -127,17 +157,13 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
       return;
     }
 
-    if (!queryText.trim()) {
-      this.outputService.showWarning("No query to execute");
-      return;
-    }
-
     await this.executeQuery(
       crypto.randomUUID(),
-      queryText.trim(),
+      queryText,
       document,
       selection,
-      connectionProfile
+      connectionProfile,
+      prefix
     );
   }
 
@@ -149,7 +175,8 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
     documentUri: string,
     prioritizeMssqlExtension = true,
     startPosition: number,
-    endPosition: number
+    endPosition: number,
+    prefix: string
   ): Promise<void> {
     const document = vscode.workspace.textDocuments.find(
       (doc) => doc.uri.toString() === documentUri
@@ -199,6 +226,7 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
       queryText,
       documentUri,
       selection,
+      prefix,
       selectedProfile
     );
   }
@@ -230,125 +258,143 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
       return [];
     }
 
-    if (token.isCancellationRequested) {
-      return [];
-    }
-
-    // Parse queries - this is the expensive synchronous operation
     // This must be fast - under 20ms even for large file - otherwise VSCode will lag
-    const queries = splitSqlQueries(text);
-
-    if (token.isCancellationRequested) {
-      return [];
+    const lines = new Map<number, QueryPosition[]>();
+    for (const query of splitSqlQueries(text)) {
+      const { line } = document.positionAt(query.startPosition);
+      lines.set(line, [...(lines.get(line) ?? []), query]);
     }
 
-    const codeLenses: vscode.CodeLens[] = [];
+    return [...lines.values()].flatMap((queries) =>
+      this.createLineLenses(document, text, queries)
+    );
+  }
 
-    for (const queryInfo of queries) {
-      // Check cancellation token periodically
-      if (token.isCancellationRequested) {
-        return [];
-      }
+  /** Lenses for the queries that start on the same line */
+  private createLineLenses(
+    document: vscode.TextDocument,
+    text: string,
+    queries: QueryPosition[]
+  ): vscode.CodeLens[] {
+    const { startPosition } = queries[0];
+    const { endPosition } = queries[queries.length - 1];
+    const line: RunTarget = {
+      query: text.slice(startPosition, endPosition),
+      startPosition,
+      endPosition,
+      prefix: getPrefix(queries),
+    };
+    const toRange = (target: RunTarget): vscode.Range =>
+      new vscode.Range(
+        document.positionAt(target.startPosition),
+        document.positionAt(target.endPosition)
+      );
+    const range = toRange(line);
+    const uri = document.uri.toString();
 
-      // Skip empty queries or queries that are only comments
-      if (!queryInfo.query.trim() || isOnlyComments(queryInfo.query)) {
-        continue;
-      }
+    const createRunLens = (
+      title: string,
+      tooltip: string,
+      target = line
+    ): vscode.CodeLens =>
+      new QueryCodeLens(
+        range,
+        {
+          title,
+          command: "jSql.executeQueryFromCodeLens",
+          tooltip,
+          arguments: [
+            target.query,
+            uri,
+            target.startPosition,
+            target.endPosition,
+            target.prefix,
+          ],
+        },
+        toRange(target)
+      );
+    const createConnectLens = (
+      title: string,
+      tooltip: string,
+      prioritizeMssql: boolean
+    ): vscode.CodeLens =>
+      new QueryCodeLens(
+        range,
+        {
+          title,
+          command: "jSql.selectConnectionAndRunQuery",
+          tooltip,
+          arguments: [
+            line.query,
+            uri,
+            prioritizeMssql,
+            startPosition,
+            endPosition,
+            line.prefix,
+          ],
+        },
+        range
+      );
 
-      const startPosition = document.positionAt(queryInfo.startPosition);
-      const endPosition = document.positionAt(queryInfo.endPosition);
-      const range = new vscode.Range(startPosition, endPosition);
-
-      // Do not create the CodeLens command here; otherwise `resolveCodeLens` won't be called later
-      // It is to optimize performance by deferring command creation until necessary
-      const codeLens1 = new vscode.CodeLens(range);
-      // Attach the metadata as an argument for later use (hacky method - weird that VSCode doesn't provide a better way)
-      codeLens1["__title__"] = "▶ Run (Shift+↵)";
-      codeLens1["__command__"] = "jSql.executeQueryFromCodeLens";
-      codeLens1["__tooltip__"] =
-        'Execute this query with the active connection (if MSSQL extension is installed and connected, this will "borrow" its setting)';
-      codeLens1["__aguments__"] = [
-        queryInfo.query,
-        document.uri.toString(),
-        queryInfo.startPosition,
-        queryInfo.endPosition,
+    if (queries.length > 1) {
+      return [
+        createRunLens("▶ Run line", "Run all queries on this line together"),
+        ...queries.map((query, index) =>
+          createRunLens(`▶ ${index + 1}`, query.query, {
+            ...query,
+            prefix: getPrefix([query]),
+          })
+        ),
+        createConnectLens(
+          "🔗 Run@DB",
+          "Select a different database connection to run this line",
+          true
+        ),
       ];
-
-      const codeLens2 = new vscode.CodeLens(range);
-      codeLens2["__title__"] = "🔗 Run@DB";
-      codeLens2["__command__"] = "jSql.selectConnectionAndRunQuery";
-      codeLens2["__tooltip__"] =
-        "Select a different database connection to run this query";
-      codeLens2["__aguments__"] = [
-        queryInfo.query,
-        document.uri.toString(),
-        true,
-        queryInfo.startPosition,
-        queryInfo.endPosition,
-      ];
-
-      codeLenses.push(codeLens1, codeLens2);
-
-      if (this.mssqlAvailable) {
-        const codeLens3 = new vscode.CodeLens(range);
-        codeLens3["__title__"] = "🛠️ Custom Connection";
-        codeLens3["__command__"] = "jSql.selectConnectionAndRunQuery";
-        codeLens3["__tooltip__"] =
-          "Configure and use a custom J-SQL connection for this query";
-        codeLens3["__aguments__"] = [
-          queryInfo.query,
-          document.uri.toString(),
-          false,
-          queryInfo.startPosition,
-          queryInfo.endPosition,
-        ];
-        codeLenses.push(codeLens3);
-      }
     }
 
-    return codeLenses;
+    const lenses = [
+      createRunLens(
+        "▶ Run (Shift+↵)",
+        'Execute this query with the active connection (if MSSQL extension is installed and connected, this will "borrow" its setting)'
+      ),
+      createConnectLens(
+        "🔗 Run@DB",
+        "Select a different database connection to run this query",
+        true
+      ),
+    ];
+    if (this.mssqlAvailable) {
+      lenses.push(
+        createConnectLens(
+          "🛠️ Custom Connection",
+          "Configure and use a custom J-SQL connection for this query",
+          false
+        )
+      );
+    }
+    return lenses;
   }
 
   resolveCodeLens(
-    codeLens: vscode.CodeLens,
+    codeLens: QueryCodeLens,
     _: vscode.CancellationToken
   ): vscode.ProviderResult<vscode.CodeLens> {
-    // Retrieve the metadata attached earlier
-    const title = codeLens["__title__"] as string;
-    const command = codeLens["__command__"] as string;
-    const tooltip = codeLens["__tooltip__"] as string;
-    const args = codeLens["__aguments__"] as unknown[];
+    const { pendingCommand, queryRange } = codeLens;
+    const running = [...this.queryStateManager.queryStates.values()].find(
+      ({ selection, status }) =>
+        status === "running" && selection?.isEqual(queryRange)
+    );
 
-    let isQueryExecuting = false;
-
-    // If this CodeLens's query is currently running, change the first CodeLens to "Cancel"
-    // and don't resolve the others
-    for (const [, queryState] of this.queryStateManager.queryStates) {
-      const range = codeLens.range;
-      if (
-        queryState.selection &&
-        queryState.selection.isEqual(range) &&
-        queryState.status === "running"
-      ) {
-        isQueryExecuting = true;
-        if (command === "jSql.executeQueryFromCodeLens") {
-          codeLens.command = {
-            title: "✖ Cancel",
-            command: "jSql.cancelQuery",
-            tooltip: "Cancel this running query",
-            arguments: [queryState.queryId, queryState.queryText],
-          };
-        }
-      }
-    }
-
-    // If the query is not executing, resolve normally
-    if (!isQueryExecuting) {
+    // While its query runs, change the run CodeLens to "Cancel" and don't resolve the others
+    if (!running) {
+      codeLens.command = pendingCommand;
+    } else if (pendingCommand.command === "jSql.executeQueryFromCodeLens") {
       codeLens.command = {
-        title,
-        command,
-        tooltip,
-        arguments: args,
+        title: "✖ Cancel",
+        command: "jSql.cancelQuery",
+        tooltip: "Cancel this running query",
+        arguments: [running.queryId],
       };
     }
 

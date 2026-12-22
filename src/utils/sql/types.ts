@@ -11,6 +11,12 @@ export interface QueryPosition {
   query: string;
   startPosition: number;
   endPosition: number;
+  /** First keyword, or BEGIN, MODULE and TRANSACTION for statements with others inside */
+  kind: string;
+  /** DECLARE and SET statements above the query for the variables it uses, see `getPrefix` */
+  needs: QueryPosition[];
+  /** Statements inside a block, transaction or procedure */
+  inner: QueryPosition[];
 }
 
 export interface ColumnInfo {

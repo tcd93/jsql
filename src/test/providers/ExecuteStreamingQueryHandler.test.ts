@@ -11,6 +11,7 @@ import {
 const mocks = vi.hoisted(() => ({
   services: new Map<unknown, unknown>(),
   executeCommand: vi.fn(),
+  showWarningMessage: vi.fn(),
 }));
 
 vi.mock("vscode", () => ({
@@ -20,6 +21,7 @@ vi.mock("vscode", () => ({
     fire = vi.fn();
   },
   commands: { executeCommand: mocks.executeCommand },
+  window: { showWarningMessage: mocks.showWarningMessage },
 }));
 vi.mock("../../services/index", () => {
   const token = (): unknown => class {};
@@ -39,6 +41,7 @@ const profile: ConnectionProfile = {
   name: "server",
   provider: DatabaseProvider.SqlServer,
   host: "server",
+  database: "sales",
   port: 1433,
 };
 const selection = {} as vscode.Selection;
@@ -52,10 +55,17 @@ describe("ExecuteStreamingQueryHandler", () => {
   const abort = vi.fn(async () => undefined);
   let manager: QueryStateManager;
 
-  const run = (): Promise<void> =>
-    new ExecuteStreamingQueryHandlerImpl(
-      {} as vscode.ExtensionContext,
-    ).executeStreamingQuery("q", "select 1", context, selection, profile);
+  const createHandler = (): ExecuteStreamingQueryHandlerImpl =>
+    new ExecuteStreamingQueryHandlerImpl({} as vscode.ExtensionContext);
+  const run = (query = "select 1", prefix?: string): Promise<boolean> =>
+    createHandler().executeStreamingQuery(
+      "q",
+      query,
+      context,
+      selection,
+      profile,
+      prefix,
+    );
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -143,5 +153,48 @@ describe("ExecuteStreamingQueryHandler", () => {
       },
     });
     expect(manager.isRunning("q")).toBe(false);
+  });
+
+  it("sends the prefix without showing it", async () => {
+    await run("select @a", "DECLARE @a int;\n");
+
+    expect(executeStreamingQuery.mock.calls[0][1]).toBe(
+      "DECLARE @a int;\nselect @a",
+    );
+    expect(invoke).toHaveBeenCalledWith({
+      type: "ext.queryRunningChanged",
+      payload: { queryId: "q", query: "select @a", running: true },
+    });
+  });
+
+  it("asks before running a destructive statement", async () => {
+    mocks.showWarningMessage.mockResolvedValue(undefined);
+
+    expect(await run("DROP TABLE orders")).toBe(false);
+    expect(mocks.showWarningMessage).toHaveBeenCalledWith(
+      "Run DROP TABLE orders on server / sales?",
+      { modal: true, detail: "This can't be undone from JSQL." },
+      "Run",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+    expect(executeStreamingQuery).not.toHaveBeenCalled();
+
+    mocks.showWarningMessage.mockResolvedValue("Run");
+    expect(await run("DROP TABLE orders")).toBe(true);
+    expect(executeStreamingQuery).toHaveBeenCalledOnce();
+  });
+
+  it("does not run the batches after a declined one", async () => {
+    mocks.showWarningMessage.mockResolvedValue(undefined);
+    await createHandler().executeBatches(
+      "SELECT 1\nGO\nDROP TABLE a\nGO\nSELECT 2",
+      context,
+      undefined,
+      profile,
+    );
+
+    expect(executeStreamingQuery.mock.calls.map(([, query]) => query)).toEqual([
+      "SELECT 1",
+    ]);
   });
 });
