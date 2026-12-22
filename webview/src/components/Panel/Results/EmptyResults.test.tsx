@@ -1,7 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useTabStore } from "../../../store/tabStore";
 import EmptyResults from "./EmptyResults";
 
 const postMessage = vi.hoisted(() => vi.fn());
@@ -32,17 +31,10 @@ describe("EmptyResults", () => {
     ]);
   });
 
-  it("shows the running state until every query has finished", () => {
-    const { setQueryRunning } = useTabStore.getState();
-    act(() => {
-      setQueryRunning("a", true);
-      setQueryRunning("b", true);
-      setQueryRunning("a", false);
-    });
+  it("offers no commands while a query runs", () => {
+    act(() => root.render(<EmptyResults isRunning />));
+
     expect(container.textContent).toContain("Running query");
     expect(container.querySelector("button")).toBeNull();
-
-    act(() => setQueryRunning("b", false));
-    expect(container.textContent).toContain("No open results");
   });
 });

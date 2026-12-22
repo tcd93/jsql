@@ -4,17 +4,40 @@ import {
   ExecuteStreamingQueryErrorMessage,
   ExecuteStreamingQueryInfoMessage,
   ExecuteStreamingQuerySchemaMessage,
+  QueryRunningChangedMessage,
 } from "@src/types";
 import { appendTabResultData } from "../store/tabResultDataStore";
 import { useTabStore } from "../store/tabStore";
+
+export const handleQueryRunningChanged = ({
+  payload,
+}: QueryRunningChangedMessage): void => {
+  const { addTab, getTabsByQueryId, updateTab } = useTabStore.getState();
+  if (payload.running) {
+    addTab(payload.query, payload.queryId, payload.queryId);
+    return;
+  }
+  // Completed and failed tabs are settled already, so a loading one was cancelled
+  getTabsByQueryId(payload.queryId)
+    .filter((tab) => tab.isLoading)
+    .forEach((tab) =>
+      updateTab(tab.id, {
+        isLoading: false,
+        // Keep showing the rows that did arrive
+        isCancelled: tab.schema.length === 0,
+      }),
+    );
+};
 
 export const handleStreamingQuerySchemaMessage = (
   message: ExecuteStreamingQuerySchemaMessage,
 ): void => {
   const { query, queryId, schema, tabId } = message.payload;
 
-  // create a new tab upon receiving schema
-  useTabStore.getState().addTab(query, queryId, tabId);
+  // The first result set normally has its tab already, further ones need a new tab
+  if (!useTabStore.getState().getTab(tabId)) {
+    useTabStore.getState().addTab(query, queryId, tabId);
+  }
   useTabStore.getState().updateTab(tabId, { isLoading: true, schema });
 };
 

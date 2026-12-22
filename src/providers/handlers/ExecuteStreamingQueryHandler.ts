@@ -64,9 +64,10 @@ export class ExecuteStreamingQueryHandlerImpl
     selection?: vscode.Selection,
     connectionProfile?: ConnectionProfile
   ): Promise<void> {
-    // generate tab id for client to display this in a new tab
+    // The first result set uses the tab opened below, each further one gets a new tab
     // assuming predictable streaming order: recordset > rows > next recordset > rows...
-    let tabId: string;
+    let tabId = queryId;
+    let hasSchema = false;
 
     // Use provided connection profile or fall back to document's active connection
     const profile =
@@ -77,7 +78,7 @@ export class ExecuteStreamingQueryHandlerImpl
         type: "ext.streamingQueryError",
         payload: {
           queryId,
-          tabId: "",
+          tabId,
           query,
           error: "No active connection profile found",
         },
@@ -86,12 +87,30 @@ export class ExecuteStreamingQueryHandlerImpl
       return;
     }
     try {
-      // Focus the query results panel
-      await vscode.commands.executeCommand("jsql-query-results-view.focus");
+      // Give feedback before connecting, which can take a while
+      await this.queryStateManager.startQuery(
+        queryId,
+        query,
+        context,
+        selection,
+        profile
+      );
+      await vscode.commands.executeCommand("jsql-query-results-view.focus", {
+        preserveFocus: Boolean(selection),
+      });
+      if (!this.queryStateManager.isRunning(queryId)) {
+        return;
+      }
       this.messageService.invoke({
         type: "ext.queryRunningChanged",
-        payload: { queryId, running: true },
+        payload: { queryId, query, running: true },
       });
+
+      // Connect separately, so a query cancelled meanwhile is never sent
+      await this.connectionService.createConnectionPool(profile, context);
+      if (!this.queryStateManager.isRunning(queryId)) {
+        return;
+      }
 
       const abort = await this.connectionService.executeStreamingQuery(
         queryId,
@@ -100,7 +119,10 @@ export class ExecuteStreamingQueryHandlerImpl
         {
           onSchema: (schema) => {
             // Query might return multiple result sets, use one tab per result set
-            tabId = crypto.randomUUID();
+            if (hasSchema) {
+              tabId = crypto.randomUUID();
+            }
+            hasSchema = true;
             this.outputService.writeToOutput(
               `Streaming query schema received for\n
               tabId=${tabId}\n
@@ -191,14 +213,7 @@ export class ExecuteStreamingQueryHandlerImpl
         context
       );
 
-      await this.queryStateManager.startQuery(
-        queryId,
-        query,
-        context,
-        selection,
-        abort,
-        profile
-      );
+      await this.queryStateManager.setAbort(queryId, abort);
     } catch (error) {
       console.error("Failed to execute streaming query", error);
       this.outputService.writeToOutput(
@@ -207,20 +222,19 @@ export class ExecuteStreamingQueryHandlerImpl
         }`,
         "ERROR"
       );
+      if (!this.queryStateManager.isRunning(queryId)) {
+        return;
+      }
       const message: ExecuteStreamingQueryErrorMessage = {
         type: "ext.streamingQueryError",
         payload: {
           queryId,
-          tabId: "",
+          tabId,
           query,
           error: error instanceof Error ? error.message : "Unknown error",
         },
       };
       this.messageService.invoke(message);
-      this.messageService.invoke({
-        type: "ext.queryRunningChanged",
-        payload: { queryId, running: false },
-      });
       this.queryStateManager.errorQuery(queryId);
     }
   }

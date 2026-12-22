@@ -1,5 +1,4 @@
 import React from "react";
-import { useTabStore } from "../../../store/tabStore";
 import { getVSCodeAPI } from "../../../utils/vscode";
 import styles from "./EmptyResults.module.css";
 
@@ -12,9 +11,9 @@ const GHOST_ROWS = [
 ];
 const COLUMN_X = [12, 36, 104, 150];
 
-const EmptyResults: React.FC = () => {
-  const isRunning = useTabStore((state) => state.runningQueryIds.length > 0);
-
+const EmptyResults: React.FC<{ isRunning?: boolean }> = ({
+  isRunning = false,
+}) => {
   const runCommand = (
     type: "jSql.openEditor" | "jSql.chooseConnection"
   ): void => {
@@ -52,7 +51,7 @@ const EmptyResults: React.FC = () => {
             <h2>{isRunning ? "Running query\u2026" : "No open results"}</h2>
             <p>
               {isRunning ? (
-                "The first result set opens here when it's ready."
+                "Results appear here as soon as they're ready."
               ) : (
                 <>
                   Press <kbd>Shift</kbd> + <kbd>Enter</kbd> in a SQL editor to

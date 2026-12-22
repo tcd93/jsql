@@ -173,9 +173,12 @@ export interface ExportDataErrorMessage
 }
 //#endregion
 
-/** Results only get a tab once columns arrive, so this covers the wait before that. */
+/** Opens the query's tab before any result arrives, and settles it when the query is cancelled. */
 export interface QueryRunningChangedMessage
-  extends WebviewMessage<{ queryId: string; running: boolean }> {
+  extends WebviewMessage<
+    | { queryId: string; running: true; query: string }
+    | { queryId: string; running: false }
+  > {
   type: "ext.queryRunningChanged";
 }
 

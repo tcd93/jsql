@@ -70,14 +70,14 @@ export class QueryStateManager extends vscode.Disposable {
   }
 
   /**
-   * Start tracking a new query, including its abort function and initial state.
+   * Start tracking a new query and select it in the editor. Call this before connecting,
+   * then pass the abort function to `setAbort`.
    */
   public async startQuery(
     queryId: string,
     queryText: string,
     document?: vscode.TextDocument,
     selection?: vscode.Selection,
-    abort?: CallableFunction,
     connectionProfile?: ConnectionProfile
   ): Promise<void> {
     if (this.queryStates.has(queryId)) {
@@ -89,8 +89,8 @@ export class QueryStateManager extends vscode.Disposable {
       queryText,
       selection,
       documentUri: document?.uri,
-      tabIds: [],
-      abort,
+      // The first result tab reuses the query id, so it can open before any result arrives
+      tabIds: [queryId],
       startTime: new Date(),
       status: "running",
       connectionProfile,
@@ -109,6 +109,27 @@ export class QueryStateManager extends vscode.Disposable {
     }
 
     return;
+  }
+
+  public isRunning(queryId: string): boolean {
+    return this.queryStates.get(queryId)?.status === "running";
+  }
+
+  /**
+   * Set the abort function once the query is sent, and call it if the query was cancelled meanwhile.
+   */
+  public async setAbort(
+    queryId: string,
+    abort: CallableFunction
+  ): Promise<void> {
+    const queryState = this.queryStates.get(queryId);
+    if (!queryState) {
+      return;
+    }
+    queryState.abort = abort;
+    if (queryState.status === "cancelled") {
+      await abort();
+    }
   }
 
   public updateTabId(queryId: string, tabId: string): boolean {

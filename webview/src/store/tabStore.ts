@@ -58,8 +58,6 @@ export interface TabData {
 
 interface TabState {
   tabs: TabData[];
-  runningQueryIds: string[];
-  setQueryRunning: (queryId: string, running: boolean) => void;
   activeTabId: string | null;
   selectedBaseTabId: string | null;
   selectedComparisonTabId: string | null;
@@ -125,19 +123,11 @@ const comparisonStateAfterTabChanges = (
 
 export const useTabStore = create<TabState>((set, get) => ({
   tabs: [],
-  runningQueryIds: [],
   activeTabId: null,
   selectedBaseTabId: null,
   selectedComparisonTabId: null,
   selectedComparisonKeyColumns: [],
   comparisonMode: false,
-
-  setQueryRunning: (queryId: string, running: boolean): void => {
-    set((state) => {
-      const others = state.runningQueryIds.filter((id) => id !== queryId);
-      return { runningQueryIds: running ? [...others, queryId] : others };
-    });
-  },
 
   addTab: (query: string, queryId: string, tabId: string): void => {
     if (get().tabs.find((tab) => tab.id === tabId)) {
