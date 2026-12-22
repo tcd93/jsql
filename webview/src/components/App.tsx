@@ -6,6 +6,7 @@ import { useSmartDrillStore } from "../store/smartDrillStore";
 import { useTabStore } from "../store/tabStore";
 import styles from "./App.module.css";
 import QueryEditor from "./Editor/QueryEditor";
+import EmptyResults from "./Panel/Results/EmptyResults";
 import QueryTabList from "./Panel/Results/QueryTabList";
 import SmartDrillPanel from "./Panel/SmartDrillPanel";
 
@@ -100,6 +101,8 @@ const App: React.FC = () => {
       )}
 
       {viewType.includes("results") && <QueryTabList />}
+
+      {viewType.trim() === "results" && !isResultTabOpen && <EmptyResults />}
 
       {viewType.includes("results") && (
         <SmartDrillPanel

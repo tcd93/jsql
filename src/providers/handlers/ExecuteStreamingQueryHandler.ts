@@ -88,6 +88,10 @@ export class ExecuteStreamingQueryHandlerImpl
     try {
       // Focus the query results panel
       await vscode.commands.executeCommand("jsql-query-results-view.focus");
+      this.messageService.invoke({
+        type: "ext.queryRunningChanged",
+        payload: { queryId, running: true },
+      });
 
       const abort = await this.connectionService.executeStreamingQuery(
         queryId,
@@ -213,6 +217,10 @@ export class ExecuteStreamingQueryHandlerImpl
         },
       };
       this.messageService.invoke(message);
+      this.messageService.invoke({
+        type: "ext.queryRunningChanged",
+        payload: { queryId, running: false },
+      });
       this.queryStateManager.errorQuery(queryId);
     }
   }

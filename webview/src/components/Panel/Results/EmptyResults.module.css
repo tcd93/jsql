@@ -1,0 +1,144 @@
+.emptyResults {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  padding: 12px 20px;
+}
+
+/* margin:auto centers without clipping the top when the panel is short */
+.content {
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.ghost {
+  width: 200px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--vscode-editor-foreground);
+}
+
+.line {
+  stroke-opacity: 0.18;
+}
+
+.activeTab {
+  stroke: var(--vscode-tab-activeBorder, var(--vscode-focusBorder));
+  stroke-width: 2;
+}
+
+.header,
+.row {
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.header {
+  stroke-opacity: 0.4;
+}
+
+.row {
+  stroke-opacity: 0.14;
+}
+
+.running .row {
+  stroke: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+  stroke-opacity: 0.6;
+  animation: fillRow 1.4s ease-in-out infinite;
+}
+
+@keyframes fillRow {
+  50% {
+    stroke-opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .running .row {
+    animation: none;
+  }
+}
+
+/* Fixed width so nothing shifts between the idle and running states */
+.text {
+  width: 360px;
+  max-width: 100%;
+}
+
+.text h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.text p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--vscode-descriptionForeground);
+}
+
+.text kbd {
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--vscode-keybindingLabel-foreground, inherit);
+  background: var(--vscode-keybindingLabel-background, transparent);
+  border: 1px solid
+    var(--vscode-keybindingLabel-border, var(--vscode-panel-border));
+  border-radius: 3px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.actions button {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.actions button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.actions button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.actions .secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+.actions .secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* The webview viewport is the panel itself */
+@media (max-width: 560px) {
+  .content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+}
+
+@media (max-height: 140px), (max-width: 560px) and (max-height: 300px) {
+  .ghost {
+    display: none;
+  }
+}

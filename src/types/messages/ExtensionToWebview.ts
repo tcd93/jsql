@@ -173,7 +173,14 @@ export interface ExportDataErrorMessage
 }
 //#endregion
 
+/** Results only get a tab once columns arrive, so this covers the wait before that. */
+export interface QueryRunningChangedMessage
+  extends WebviewMessage<{ queryId: string; running: boolean }> {
+  type: "ext.queryRunningChanged";
+}
+
 export type ExtensionToWebviewMessage =
+  | QueryRunningChangedMessage
   | SmartDrillTablesFoundMessage
   | SmartDrillQueryGeneratedMessage
   | SmartDrillErrorMessage

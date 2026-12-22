@@ -16,6 +16,7 @@ import {
 } from "../handlers";
 import { executeQuery } from "../services/QueryService";
 import { useGlobalContextMenuStore } from "../store/globalContextMenuStore";
+import { useTabStore } from "../store/tabStore";
 import { useMessageHandlerStore } from "./messageHandlerStore";
 
 /**
@@ -42,6 +43,9 @@ export const initializeMessageHandling = (): (() => void) => {
   );
   registerHandler("ext.streamingQueryError", handleStreamingQueryErrorMessage);
   registerHandler("ext.streamingQueryInfo", handleStreamingQueryInfoMessage);
+  registerHandler("ext.queryRunningChanged", ({ payload }) => {
+    useTabStore.getState().setQueryRunning(payload.queryId, payload.running);
+  });
 
   // Smart Drill handlers
   registerHandler("ext.smartDrillTablesFound", (message) => {
@@ -80,6 +84,7 @@ export const initializeMessageHandling = (): (() => void) => {
     unregisterHandler("ext.streamingQueryComplete");
     unregisterHandler("ext.streamingQueryError");
     unregisterHandler("ext.streamingQueryInfo");
+    unregisterHandler("ext.queryRunningChanged");
     unregisterHandler("ext.smartDrillTablesFound");
     unregisterHandler("ext.smartDrillQueryGenerated");
     unregisterHandler("ext.smartDrillError");

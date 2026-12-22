@@ -1,5 +1,10 @@
 import * as vscode from "vscode";
-import { MessageService, StatusBarService, getService } from "../../services";
+import {
+  MessageService,
+  QueryStateManager,
+  StatusBarService,
+  getService,
+} from "../../services";
 import { ConnectionProfile, ExtensionToWebviewMessage } from "../../types";
 import { IVscodeCommand } from "./ICommand";
 
@@ -26,7 +31,16 @@ export class ResultPanelProvider
             retainContextWhenHidden: true,
           },
         }
-      )
+      ),
+      // A cancelled query sends no other message to the webview
+      getService(QueryStateManager).onStateChange(({ queryId, status }) => {
+        if (status !== "running") {
+          this.notifyCustomEditor({
+            type: "ext.queryRunningChanged",
+            payload: { queryId, running: false },
+          });
+        }
+      })
     );
   }
 
@@ -72,6 +86,12 @@ export class ResultPanelProvider
     this.messageService.registerHandler("ext.streamingQueryInfo", (message) => {
       this.notifyCustomEditor(message);
     });
+    this.messageService.registerHandler(
+      "ext.queryRunningChanged",
+      (message) => {
+        this.notifyCustomEditor(message);
+      }
+    );
 
     this.messageService.registerHandler(
       "ext.smartDrillTablesFound",
