@@ -115,6 +115,22 @@ export class QueryStateManager extends vscode.Disposable {
     return this.queryStates.get(queryId)?.status === "running";
   }
 
+  /** Resolves once the query has completed, failed or was cancelled */
+  public waitForEnd(queryId: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (!this.isRunning(queryId)) {
+        resolve();
+        return;
+      }
+      const listener = this.onStateChange(() => {
+        if (!this.isRunning(queryId)) {
+          listener.dispose();
+          resolve();
+        }
+      });
+    });
+  }
+
   /**
    * Set the abort function once the query is sent, and call it if the query was cancelled meanwhile.
    */

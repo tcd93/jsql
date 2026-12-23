@@ -17,8 +17,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("vscode", () => ({
   Disposable: class {},
   EventEmitter: class {
-    event = vi.fn();
-    fire = vi.fn();
+    private readonly listeners = new Set<(event: unknown) => void>();
+    event = (listener: (event: unknown) => void): unknown => {
+      this.listeners.add(listener);
+      return { dispose: () => this.listeners.delete(listener) };
+    };
+    fire = (event: unknown): void =>
+      [...this.listeners].forEach((listener) => listener(event));
   },
   commands: { executeCommand: mocks.executeCommand },
   window: { showWarningMessage: mocks.showWarningMessage },
@@ -52,6 +57,7 @@ describe("ExecuteStreamingQueryHandler", () => {
   const highlightQuery = vi.fn();
   const createConnectionPool = vi.fn();
   const executeStreamingQuery = vi.fn();
+  const showWarning = vi.fn();
   const abort = vi.fn(async () => undefined);
   let manager: QueryStateManager;
 
@@ -78,8 +84,13 @@ describe("ExecuteStreamingQueryHandler", () => {
       createConnectionPool,
       executeStreamingQuery,
     });
-    mocks.services.set(services.OutputService, { writeToOutput: vi.fn() });
-    mocks.services.set(services.StatusBarService, {});
+    mocks.services.set(services.OutputService, {
+      writeToOutput: vi.fn(),
+      showWarning,
+    });
+    mocks.services.set(services.StatusBarService, {
+      displayQueryStatus: vi.fn(),
+    });
     mocks.services.set(services.QueryHighlightService, {
       showDocument: async () => ({}),
       highlightQuery,
@@ -184,17 +195,91 @@ describe("ExecuteStreamingQueryHandler", () => {
     expect(executeStreamingQuery).toHaveBeenCalledOnce();
   });
 
-  it("does not run the batches after a declined one", async () => {
-    mocks.showWarningMessage.mockResolvedValue(undefined);
-    await createHandler().executeBatches(
-      "SELECT 1\nGO\nDROP TABLE a\nGO\nSELECT 2",
-      context,
-      undefined,
-      profile,
-    );
+  describe("executeBatches", () => {
+    const log: string[] = [];
+    const runScript = (text: string): Promise<void> =>
+      createHandler().executeBatches(text, context, selection, profile);
 
-    expect(executeStreamingQuery.mock.calls.map(([, query]) => query)).toEqual([
-      "SELECT 1",
-    ]);
+    beforeEach(() => {
+      log.length = 0;
+      // Takes a moment for each query, and fails those that contain "bad"
+      executeStreamingQuery.mockImplementation(
+        async (_id, query: string, _profile, callbacks: StreamingCallbacks) => {
+          log.push(`start ${query}`);
+          setTimeout(() => {
+            log.push(`end ${query}`);
+            if (query.includes("bad")) {
+              callbacks.onError("Invalid object name");
+            } else {
+              callbacks.onComplete({ totalRows: 0, totalBatches: 1 });
+            }
+          }, 5);
+          return abort;
+        },
+      );
+    });
+
+    it("waits for each batch before it starts the next one", async () => {
+      await runScript("a\nGO\nb\nGO\nc");
+
+      expect(log).toEqual([
+        "start a",
+        "end a",
+        "start b",
+        "end b",
+        "start c",
+        "end c",
+      ]);
+      expect(showWarning).not.toHaveBeenCalled();
+    });
+
+    it("only selects the text and moves the focus for the first batch", async () => {
+      await runScript("a\nGO\nb");
+
+      expect(highlightQuery).toHaveBeenCalledOnce();
+      expect(
+        mocks.executeCommand.mock.calls.filter(([command]) =>
+          command.endsWith(".focus"),
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("stops after a batch that failed", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await runScript("a\nGO\nbad\nGO\nc\nGO\nd");
+
+      expect(log).toEqual(["start a", "end a", "start bad", "end bad"]);
+      expect(showWarning).toHaveBeenCalledExactlyOnceWith(
+        "Batch 2 of 4 failed, so the 2 batches after it did not run",
+      );
+    });
+
+    it("does not warn when nothing was left to run", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await runScript("a\nGO\nbad");
+
+      expect(showWarning).not.toHaveBeenCalled();
+    });
+
+    it("stops after a batch that was cancelled", async () => {
+      executeStreamingQuery.mockImplementation(async (id: string) => {
+        setTimeout(() => manager.cancelQuery(id), 5);
+        return abort;
+      });
+      await runScript("a\nGO\nb");
+
+      expect(executeStreamingQuery).toHaveBeenCalledOnce();
+      expect(abort).toHaveBeenCalledOnce();
+      expect(showWarning).toHaveBeenCalledExactlyOnceWith(
+        "Batch 1 of 2 was cancelled, so the batch after it did not run",
+      );
+    });
+
+    it("stops when the user declines a batch", async () => {
+      mocks.showWarningMessage.mockResolvedValue(undefined);
+      await runScript("a\nGO\nDROP TABLE t\nGO\nb");
+
+      expect(log).toEqual(["start a", "end a"]);
+    });
   });
 });

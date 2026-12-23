@@ -429,11 +429,11 @@ export class SqlServerBridgeClient extends EventEmitter {
 
       try {
         const requestJson = JSON.stringify(request);
-        const written = this.process?.stdin?.write(`${requestJson}\n`);
-        if (!written) {
-          this.pendingRequests.delete(id);
-          reject(new Error("Failed to write request to bridge stdin"));
+        if (!this.process?.stdin) {
+          throw new Error("Bridge stdin is not available");
         }
+        // Returns false for a large request, which only means that it is buffered
+        this.process.stdin.write(`${requestJson}\n`);
       } catch (error) {
         this.pendingRequests.delete(id);
         reject(

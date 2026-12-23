@@ -265,9 +265,18 @@ export class SqlServerService extends ConnectionService {
         query,
         queryId,
       })
-      .catch((error) => {
-        this.streamingCallbacks.delete(queryId);
+      .then((response) => {
+        // Errors of the query itself come as a streaming message
+        if (response?.error) {
+          throw new Error(response.error.message);
+        }
+      })
+      .catch((error: Error) => {
         console.error(`Failed to execute streaming query ${queryId}: ${error}`);
+        // Already gone if the query was cancelled, or has reported its own end
+        const pending = this.streamingCallbacks.get(queryId);
+        this.streamingCallbacks.delete(queryId);
+        pending?.onError(error.message);
       });
 
     return async () => {

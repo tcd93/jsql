@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- mock factories */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SqlServerService } from "../../services/connection/providers/SqlServerService";
+import type { StreamingCallbacks } from "../../types";
 import {
   DatabaseProvider,
   type SqlServerConnectionProfile,
@@ -94,5 +95,53 @@ describe("SqlServerService password prompt", () => {
     });
 
     expect(mocks.showInputBox).not.toHaveBeenCalled();
+  });
+});
+
+describe("SqlServerService streaming", () => {
+  const onError = vi.fn();
+  const execute = (service: SqlServerService): Promise<CallableFunction> =>
+    service.executeStreamingQuery("q", "select 1", profile, {
+      onError,
+    } as unknown as StreamingCallbacks);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.showInputBox.mockResolvedValue("secret");
+  });
+
+  it.each([
+    ["the bridge stops", () => Promise.reject(new Error("terminated"))],
+    [
+      "the bridge can't be used",
+      () => Promise.resolve({ error: { message: "terminated" } }),
+    ],
+  ])("ends the query when %s", async (_, respond) => {
+    mocks.sendRequest.mockImplementation((method: string) =>
+      method === "executeStreamingQuery"
+        ? respond()
+        : Promise.resolve({ $type: "createConnection" }),
+    );
+    await execute(new SqlServerService());
+
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledExactlyOnceWith("terminated"),
+    );
+  });
+
+  it("does not report an error for a cancelled query", async () => {
+    let stop = (_: Error): void => undefined;
+    mocks.sendRequest.mockImplementation((method: string) =>
+      method === "executeStreamingQuery"
+        ? new Promise((_, reject) => (stop = reject))
+        : Promise.resolve({ $type: "createConnection" }),
+    );
+    const abort = await execute(new SqlServerService());
+    await abort();
+    stop(new Error("terminated"));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(onError).not.toHaveBeenCalled();
   });
 });

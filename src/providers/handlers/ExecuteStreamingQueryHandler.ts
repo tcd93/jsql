@@ -25,7 +25,8 @@ export interface ExecuteStreamingQueryHandler {
     context: vscode.TextDocument
   ): Promise<void>;
   /**
-   * Run each GO batch of `text`, until one isn't allowed to start
+   * Run the GO batches of `text` one after another, until one fails, is cancelled or isn't
+   * allowed to start
    * @param prefix Sent before each batch, but not shown as part of it
    */
   executeBatches(
@@ -36,7 +37,9 @@ export interface ExecuteStreamingQueryHandler {
     prefix?: string
   ): Promise<void>;
   /**
+   * Resolves once the query is sent, not when it ends
    * @param prefix Sent before the query, but not shown as part of it
+   * @param reveal Whether to show the results view and select the query in its document
    * @returns false if the query wasn't allowed to start: no connection, or the user declined
    */
   executeStreamingQuery(
@@ -45,7 +48,8 @@ export interface ExecuteStreamingQueryHandler {
     context: vscode.TextDocument,
     selection?: vscode.Selection,
     connectionProfile?: ConnectionProfile,
-    prefix?: string
+    prefix?: string,
+    reveal?: boolean
   ): Promise<boolean>;
 }
 
@@ -85,16 +89,36 @@ export class ExecuteStreamingQueryHandlerImpl
     if (batches.length === 0) {
       this.outputService.showWarning("No query to execute");
     }
-    for (const batch of batches) {
+    for (const [index, batch] of batches.entries()) {
+      const queryId = crypto.randomUUID();
       const started = await this.executeStreamingQuery(
-        crypto.randomUUID(),
+        queryId,
         batch,
         context,
         selection,
         connectionProfile,
-        prefix
+        prefix,
+        // Later batches can start while the user is working elsewhere
+        index === 0
       );
       if (!started) {
+        return;
+      }
+
+      // A batch can depend on what the ones before it did, such as creating a table
+      await this.queryStateManager.waitForEnd(queryId);
+      const status = this.queryStateManager.queryStates.get(queryId)?.status;
+      if (status !== "completed") {
+        const skipped = batches.length - index - 1;
+        if (skipped > 0) {
+          this.outputService.showWarning(
+            `Batch ${index + 1} of ${batches.length} ${
+              status === "cancelled" ? "was cancelled" : "failed"
+            }, so the ${
+              skipped > 1 ? `${skipped} batches` : "batch"
+            } after it did not run`
+          );
+        }
         return;
       }
     }
@@ -140,7 +164,8 @@ export class ExecuteStreamingQueryHandlerImpl
     context: vscode.TextDocument,
     selection?: vscode.Selection,
     connectionProfile?: ConnectionProfile,
-    prefix = ""
+    prefix = "",
+    reveal = true
   ): Promise<boolean> {
     // The first result set uses the tab opened below, each further one gets a new tab
     // assuming predictable streaming order: recordset > rows > next recordset > rows...
@@ -173,12 +198,14 @@ export class ExecuteStreamingQueryHandlerImpl
         queryId,
         query,
         context,
-        selection,
+        reveal ? selection : undefined,
         profile
       );
-      await vscode.commands.executeCommand("jsql-query-results-view.focus", {
-        preserveFocus: Boolean(selection),
-      });
+      if (reveal) {
+        await vscode.commands.executeCommand("jsql-query-results-view.focus", {
+          preserveFocus: Boolean(selection),
+        });
+      }
       if (!this.queryStateManager.isRunning(queryId)) {
         return true;
       }
