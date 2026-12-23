@@ -18,7 +18,7 @@ import { parseExactJson } from "../../../utils/exactJson";
 interface PendingRequest {
   resolve: (value: ReturnPayload | null) => void;
   reject: (error: Error) => void;
-  payloads: ReturnPayload[];
+  lastPayload: ReturnPayload | null;
 }
 
 interface OutputLogger {
@@ -46,7 +46,8 @@ export class SqlServerBridgeClient extends EventEmitter {
   private requestIdCounter = 0;
   private readonly extensionPath: string;
   private readonly outputLogger?: OutputLogger;
-  private stdoutBuffer = "";
+  /** Pieces of a line that has not ended yet */
+  private stdoutBuffer: string[] = [];
   private isDisposed = false;
 
   constructor(options: SqlServerBridgeClientOptions) {
@@ -231,7 +232,7 @@ export class SqlServerBridgeClient extends EventEmitter {
     this.process.stdout?.setEncoding("utf8");
     this.process.stderr?.setEncoding("utf8");
 
-    this.stdoutBuffer = "";
+    this.stdoutBuffer = [];
 
     this.process.stdout?.on("data", (chunk: string) => {
       this.processStdoutChunk(chunk);
@@ -270,10 +271,14 @@ export class SqlServerBridgeClient extends EventEmitter {
   }
 
   private processStdoutChunk(chunk: string): void {
-    this.stdoutBuffer += chunk;
-    const lines = this.stdoutBuffer.split("\n");
+    this.stdoutBuffer.push(chunk);
+    // A line can be many megabytes long, so only join and split it once it is complete
+    if (!chunk.includes("\n")) {
+      return;
+    }
+    const lines = this.stdoutBuffer.join("").split("\n");
     // Keep incomplete line in buffer for next chunk
-    this.stdoutBuffer = lines.pop() ?? "";
+    this.stdoutBuffer = [lines.pop() ?? ""];
 
     // Process each complete line
     for (const line of lines) {
@@ -333,11 +338,7 @@ export class SqlServerBridgeClient extends EventEmitter {
     const pending = this.pendingRequests.get(message.id);
     if (pending) {
       this.pendingRequests.delete(message.id);
-      const lastPayload =
-        pending.payloads.length > 0
-          ? pending.payloads[pending.payloads.length - 1]
-          : null;
-      pending.resolve(lastPayload);
+      pending.resolve(pending.lastPayload);
     } else {
       console.warn(
         `[Bridge] Received done message for unknown request ID: ${message.id}`,
@@ -352,7 +353,7 @@ export class SqlServerBridgeClient extends EventEmitter {
 
     const pending = this.pendingRequests.get(message.id);
     if (pending) {
-      pending.payloads.push(message.payload);
+      pending.lastPayload = message.payload;
 
       if (message.payload.$type === "executeStreamingQuery") {
         this.handleStreamingPayload(message.payload);
@@ -424,7 +425,7 @@ export class SqlServerBridgeClient extends EventEmitter {
       this.pendingRequests.set(id, {
         resolve,
         reject,
-        payloads: [],
+        lastPayload: null,
       });
 
       try {

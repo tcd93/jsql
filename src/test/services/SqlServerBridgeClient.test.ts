@@ -32,10 +32,14 @@ describe("SqlServerBridgeClient", () => {
       extensionPath: "",
     }).sendRequest("executeQuery", {});
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
-    stdout.emit(
-      "data",
-      '{"id":"1","payload":{"$type":"executeQuery"}}\n{"id":"1","done":true}\n',
-    );
+    // The output arrives in pieces that don't end where a line ends
+    [
+      '{"id":"1","payload":',
+      '{"$type":',
+      '"executeQuery"}}',
+      '\n{"id":"1",',
+      '"done":true}\n',
+    ].forEach((chunk) => stdout.emit("data", chunk));
 
     await expect(response).resolves.toEqual({ $type: "executeQuery" });
   });

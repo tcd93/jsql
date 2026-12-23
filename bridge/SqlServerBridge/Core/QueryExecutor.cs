@@ -79,7 +79,7 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
     private CancellationTokenSource RegisterCancellation(string queryId, SqlCommand command)
     {
         var cancellationTokenSource = new CancellationTokenSource();
-        
+
         // If a cancellation token already exists for this query ID, cancel and dispose it first
         if (!cancellationTokens.TryAdd(queryId, cancellationTokenSource))
         {
@@ -190,18 +190,26 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
                 }
 
                 var batchRows = new List<List<object?>>();
-                while (await reader.ReadAsync(cancellationToken))
+                var batchBytes = 0L;
+                while (ReadRow(reader, cancellationToken))
                 {
                     var row = new List<object?>();
                     for (int i = 0; i < reader.FieldCount; i++)
                     {
                         var value = reader.IsDBNull(i) ? null : reader.GetValue(i);
                         row.Add(value);
+                        batchBytes += value switch
+                        {
+                            string text => text.Length,
+                            byte[] bytes => bytes.Length,
+                            _ => 0
+                        };
                     }
                     batchRows.Add(row);
                     totalRows++;
                     // Send rows in batches to avoid overwhelming the client with too much data at once
-                    if (batchRows.Count >= BridgeConstants.StreamingBatchSize)
+                    if (batchRows.Count >= BridgeConstants.StreamingBatchSize
+                        || batchBytes >= BridgeConstants.StreamingBatchBytes)
                     {
                         yield return new ExecuteStreamingQueryPayload
                         {
@@ -215,6 +223,7 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
                             }
                         };
                         batchRows.Clear();
+                        batchBytes = 0;
 
                         foreach (var infoMessage in DequeueInfoMessages(infoMessages, queryId))
                         {
@@ -261,6 +270,20 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
         finally
         {
             connection.InfoMessage -= OnInfoMessage;
+        }
+    }
+
+    // Each request has its own thread, and ReadAsync is slow with values of several megabytes:
+    // https://github.com/dotnet/SqlClient/issues/593
+    private static bool ReadRow(SqlDataReader reader, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return reader.Read();
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
         }
     }
 

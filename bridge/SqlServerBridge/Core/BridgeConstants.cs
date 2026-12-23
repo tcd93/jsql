@@ -11,6 +11,11 @@ public static class BridgeConstants
     public const int StreamingBatchSize = 200;
 
     /// <summary>
+    /// Approximate size in bytes at which a batch is sent before it has all its rows
+    /// </summary>
+    public const long StreamingBatchBytes = 1_000_000;
+
+    /// <summary>
     /// Default connection timeout in seconds
     /// </summary>
     public const int DefaultConnectTimeout = 180;
