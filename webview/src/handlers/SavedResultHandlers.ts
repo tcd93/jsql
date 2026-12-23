@@ -5,7 +5,10 @@ import {
   SavedTabsMessage,
   WebviewToExtensionMessage,
 } from "@src/types";
-import { appendTabResultData } from "../store/tabResultDataStore";
+import {
+  appendTabResultData,
+  flushTabResultData,
+} from "../store/tabResultDataStore";
 import { getRowCount, TabData, useTabStore } from "../store/tabStore";
 import { getVSCodeAPI } from "../utils/vscode";
 
@@ -88,6 +91,7 @@ export const handleSavedRowsEnd = ({
   }
   if (!error) {
     appendTabResultData(tabId, rows);
+    flushTabResultData(tabId);
   }
   useTabStore
     .getState()

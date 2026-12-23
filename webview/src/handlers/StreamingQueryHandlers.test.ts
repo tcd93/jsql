@@ -1,5 +1,6 @@
 import { SchemaField } from "@src/types";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { appendTabResultData, getTabResultData } from "../store/tabResultDataStore";
 import { TabData, useTabStore } from "../store/tabStore";
 import {
   handleQueryRunningChanged,
@@ -53,6 +54,16 @@ describe("streaming query tabs", () => {
     setRunning(false);
 
     expect(tabs()).toMatchObject([{ isLoading: false, isCancelled: false }]);
+  });
+
+  it("shows the last rows as soon as the query ends", () => {
+    const onChange = vi.fn();
+    getTabResultData(queryId)?.rowsChanged.subscribe(onChange);
+    appendTabResultData(queryId, [[1]]);
+    expect(onChange).not.toHaveBeenCalled();
+
+    setRunning(false);
+    expect(onChange).toHaveBeenCalledOnce();
   });
 
   it("settles queries without a result set in the same tab", () => {

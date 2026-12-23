@@ -6,7 +6,10 @@ import {
   ExecuteStreamingQuerySchemaMessage,
   QueryRunningChangedMessage,
 } from "@src/types";
-import { appendTabResultData } from "../store/tabResultDataStore";
+import {
+  appendTabResultData,
+  flushTabResultData,
+} from "../store/tabResultDataStore";
 import { useTabStore } from "../store/tabStore";
 
 export const handleQueryRunningChanged = ({
@@ -17,8 +20,10 @@ export const handleQueryRunningChanged = ({
     addTab(payload.query, payload.queryId, payload.queryId);
     return;
   }
+  const tabs = getTabsByQueryId(payload.queryId);
+  tabs.forEach((tab) => flushTabResultData(tab.id));
   // Completed and failed tabs are settled already, so a loading one was cancelled
-  getTabsByQueryId(payload.queryId)
+  tabs
     .filter((tab) => tab.isLoading)
     .forEach((tab) =>
       updateTab(tab.id, {

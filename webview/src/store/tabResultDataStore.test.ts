@@ -3,6 +3,7 @@ import {
   appendTabResultData,
   createTabResultData,
   deleteTabResultData,
+  flushTabResultData,
   getTabResultData,
 } from "./tabResultDataStore";
 
@@ -30,7 +31,7 @@ describe("tabResultDataStore", () => {
     createTabResultData(tabId);
     const resultData = getTabResultData(tabId);
     const onComplete = vi.fn();
-    resultData?.batchedDataStream.subscribe({ complete: onComplete });
+    resultData?.rowsChanged.subscribe({ complete: onComplete });
 
     deleteTabResultData(tabId);
 
@@ -38,23 +39,46 @@ describe("tabResultDataStore", () => {
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("shares buffered row batches between subscribers", async () => {
+  it("waits longer between updates as the result grows", () => {
     vi.useFakeTimers();
     createTabResultData(tabId);
-    const resultData = getTabResultData(tabId);
-    const firstSubscriber = vi.fn();
-    const secondSubscriber = vi.fn();
-    resultData?.batchedDataStream.subscribe(firstSubscriber);
-    resultData?.batchedDataStream.subscribe(secondSubscriber);
+    const onChange = vi.fn();
+    getTabResultData(tabId)?.rowsChanged.subscribe(onChange);
+    const addRows = (count: number): void =>
+      appendTabResultData(
+        tabId,
+        Array.from({ length: count }, () => []),
+      );
+    const expectUpdateAfter = (ms: number): void => {
+      onChange.mockClear();
+      vi.advanceTimersByTime(ms - 1);
+      expect(onChange).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(onChange).toHaveBeenCalledOnce();
+    };
+
+    addRows(1);
+    addRows(1);
+    expectUpdateAfter(50);
+    addRows(9_998);
+    // More rows don't put off an update
+    addRows(100_000);
+    expectUpdateAfter(200);
+    addRows(1);
+    expectUpdateAfter(2000);
+  });
+
+  it("shows waiting rows at once when asked, and only then", () => {
+    vi.useFakeTimers();
+    createTabResultData(tabId);
+    const onChange = vi.fn();
+    getTabResultData(tabId)?.rowsChanged.subscribe(onChange);
 
     appendTabResultData(tabId, [[1]]);
-    appendTabResultData(tabId, [[2]]);
-    await vi.advanceTimersByTimeAsync(50);
+    flushTabResultData(tabId);
+    flushTabResultData(tabId);
+    vi.runAllTimers();
 
-    expect(firstSubscriber).toHaveBeenCalledOnce();
-    expect(firstSubscriber).toHaveBeenCalledWith([[1], [2]]);
-    expect(secondSubscriber.mock.calls[0][0]).toBe(
-      firstSubscriber.mock.calls[0][0],
-    );
+    expect(onChange).toHaveBeenCalledOnce();
   });
 });

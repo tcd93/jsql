@@ -103,8 +103,8 @@ export const useComparisonSync = (): void => {
       };
 
       dataSubscription = merge(
-        baseData.batchedDataStream,
-        comparisonData.batchedDataStream,
+        baseData.rowsChanged,
+        comparisonData.rowsChanged,
       )
         .pipe(auditTime(0))
         .subscribe(updateResult);

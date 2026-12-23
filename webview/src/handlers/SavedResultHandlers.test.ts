@@ -2,6 +2,7 @@ import type { SavedTab } from "@src/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appendTabResultData,
+  getTabResultData,
   getTabResultRows,
 } from "../store/tabResultDataStore";
 import { useTabStore } from "../store/tabStore";
@@ -59,12 +60,15 @@ describe("saved results", () => {
     expect(useTabStore.getState().activeTabId).toBe("c");
     expect(sent("wv.loadSavedRows")).toEqual([{ tabId: "c" }]);
 
+    const onChange = vi.fn();
+    getTabResultData("c")?.rowsChanged.subscribe(onChange);
     handleSavedRows({
       type: "ext.savedRows",
       payload: { tabId: "c", rows: [[1], [2]] },
     });
     handleSavedRowsEnd({ type: "ext.savedRowsEnd", payload: { tabId: "c" } });
     expect(getTabResultRows("c")).toEqual([[1], [2]]);
+    expect(onChange).toHaveBeenCalledOnce();
     expect(useTabStore.getState().getTab("c")).toMatchObject({
       isLoading: false,
       savedRows: undefined,

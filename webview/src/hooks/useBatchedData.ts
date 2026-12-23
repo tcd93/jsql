@@ -1,52 +1,22 @@
-import { useState, useEffect, useMemo } from "react";
-import { concat, defer, of, scan } from "rxjs";
-import { getTabResultData } from "../store/tabResultDataStore";
+import { useState, useEffect } from "react";
+import { startWith } from "rxjs";
+import { getTabResultData, getTabResultRows } from "../store/tabResultDataStore";
 
-/**
- * React hook that subscribes to a tab's incremental data stream and exposes
- * the accumulated rows as React state.
- *
- * The result store shares a single buffered stream per tab. This hook only
- * accumulates those batches for its consumer.
- * - Triggers React state updates only once per buffered batch instead of on
- *   every individual stream emission.
- */
+/** The rows of a tab, updated while they stream in, but not for every batch. */
 export const useBatchedData = (tabId: string): unknown[][] => {
-  const [renderedData, setRenderedData] = useState<unknown[][]>(() => [
-    ...(getTabResultData(tabId)?.getRows() ?? []),
-  ]);
-
+  // A copy, because the store adds to the same array
+  const [rows, setRows] = useState(() => [...getTabResultRows(tabId)]);
   const resultData = getTabResultData(tabId);
 
-  const batchedData$ = useMemo(() => {
-    if (!resultData) {
-      return undefined;
-    }
-
-    return defer(() => {
-      const initialRows = [...resultData.getRows()];
-      return concat(
-        of(initialRows),
-        resultData.batchedDataStream.pipe(
-          scan(
-            (acc: unknown[][], batch: unknown[][]) => [...acc, ...batch],
-            [...initialRows],
-          ),
-        ),
-      );
-    });
-  }, [resultData]);
-
-  // Subscribe to the batched data stream
   useEffect(() => {
-    const subscription = batchedData$?.subscribe((data) => {
-      setRenderedData(data);
-    });
+    const subscription = resultData?.rowsChanged
+      .pipe(startWith(undefined))
+      .subscribe(() => setRows([...resultData.getRows()]));
 
     return (): void => {
       subscription?.unsubscribe();
     };
-  }, [batchedData$, resultData]);
+  }, [resultData]);
 
-  return renderedData;
+  return rows;
 };

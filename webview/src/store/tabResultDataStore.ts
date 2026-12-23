@@ -1,29 +1,43 @@
-import { Observable, Subject, bufferTime, filter, map, share } from "rxjs";
+import { Observable, Subject } from "rxjs";
 
-const RESULT_BATCH_INTERVAL = 50;
-const RESULT_BATCH_SIZE = 50;
+const MIN_UPDATE_DELAY_MS = 50;
+const MAX_UPDATE_DELAY_MS = 2000;
+/** The grid processes all its rows again at each update, so the more it has, the less often */
+const ROWS_PER_DELAY_MS = 50;
 
 export interface TabResultDataSource {
-  readonly batchedDataStream: Observable<unknown[][]>;
+  /** Emits after rows were added, but not for every batch */
+  readonly rowsChanged: Observable<void>;
   getRows(): unknown[][];
 }
 
 class TabResultData implements TabResultDataSource {
   private rows: unknown[][] = [];
   getDisplayedRows = (): unknown[][] => this.rows;
-  private readonly subject = new Subject<unknown[][]>();
-  readonly batchedDataStream = this.subject.pipe(
-    bufferTime(RESULT_BATCH_INTERVAL, undefined, RESULT_BATCH_SIZE),
-    filter((batch) => batch.length > 0),
-    map((batch) => batch.flat()),
-    share(),
-  );
+  private readonly subject = new Subject<void>();
+  readonly rowsChanged = this.subject.asObservable();
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   append(rows: unknown[][]): void {
     for (const row of rows) {
       this.rows.push(row);
     }
-    this.subject.next(rows);
+    this.timer ??= setTimeout(
+      () => this.flush(),
+      Math.min(
+        MAX_UPDATE_DELAY_MS,
+        Math.max(MIN_UPDATE_DELAY_MS, this.rows.length / ROWS_PER_DELAY_MS),
+      ),
+    );
+  }
+
+  /** Shows the rows that are still waiting for the next update */
+  flush(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.subject.next();
+    }
   }
 
   getRows(): unknown[][] {
@@ -31,6 +45,7 @@ class TabResultData implements TabResultDataSource {
   }
 
   dispose(): void {
+    clearTimeout(this.timer);
     this.subject.complete();
     this.rows = [];
   }
@@ -51,6 +66,9 @@ export const appendTabResultData = (tabId: string, rows: unknown[][]): void => {
 
   resultData.append(rows);
 };
+
+export const flushTabResultData = (tabId: string): void =>
+  tabResultData.get(tabId)?.flush();
 
 export const getTabResultData = (tabId: string): TabResultData | undefined =>
   tabResultData.get(tabId);
