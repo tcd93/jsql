@@ -1,43 +1,76 @@
 # JSQL Editor
 
-A VS Code extension for Adhoc SQL query with advanced result visualization and analysis features. 
+**A better results panel for SQL in VS Code.** Run a query, then group it, total it, search it or compare it with another result, without writing more SQL or exporting to Excel.
 
-![editor](./resources/jsql-demo.gif)
+![Running a query, grouping it, comparing two results and drilling into a value](./resources/jsql-demo.gif)
 
-Designed to **work in conjuntion Microsoft's MSSQL extension** (re-use existing connections) - think of it as a re-skin. Additionally, you can configure your own connections independently (supports SQL Server and PostgreSQL) without using _mssql_, but this extension does not come with its own language server.
+JSQL works **alongside Microsoft's MSSQL extension** and uses the connections you already have there. No MSSQL extension? Set up your own connection to **SQL Server**, **Azure SQL** or **PostgreSQL**.
 
-## Features
+## Why JSQL
 
-### Data Streaming, Multi-Tab Results and Tab Comparison
-Execute multiple queries simultaneously and view results in separate tabs with ability to cross-compare. For example, compare SQL Server data with PostgreSQL data.
+### Compare two results
+Did the migration change anything? Does staging match production? Run both queries, click **Compare**, and see only the rows that were changed, added or removed, with old and new values side by side. The results can come from different servers, even SQL Server and PostgreSQL.
 
-### Enhanced UI
-Modern interface that improves upon the standard MSSQL extension:
-- Clean, responsive result tables. One tab per dataset
-- Column grouping, global filtering, resizing and sorting
-- Export capabilities: Excel, CSV, Markdown, Data Wrangler
+### Answer the next question without a new query
+- **Group** by dragging a column header, and expand the groups you care about
+- **Total** any column: sum, average, median, count, unique count and more
+- **Search** all columns at once, sort, pin, resize and reorder
 
-### Saved Results
-Results come back, with their sorting, pins and column widths, after VS Code restarts. **This writes the rows of your queries to disk, unencrypted.** Closing a result tab deletes its files, and `JSQL: Delete Saved Results` deletes all of the current project.
+### Start reading before the query ends
+Rows show up while the query is still running. Every result set gets its own tab, named after its table, and you can rename it.
+
+### Follow a value with Smart Drill
+Select a customer id, pick a table that has the same column, and JSQL writes the query for you. *(SQL Server)*
+
+### Pick up where you left off
+Your latest results come back after a restart, with their sorting, pins and column widths. See [Saved results](#saved-results) for what is stored.
+
+### Take the data with you
+Export what you see, sorted and filtered, to **Excel**, **CSV** or **Data Wrangler**, or copy it as a **Markdown** table. You can also copy a column as an `IN (...)` list.
+
+### Fewer accidents
+JSQL asks before it runs `DROP`, `TRUNCATE`, or an `UPDATE` or `DELETE` without a `WHERE`.
+
+## Get started
+
+1. Install **JSQL Editor** from the Extensions view.
+2. Open a `.sql` file. If you use the MSSQL extension, connect as usual.
+3. Press `Shift+Enter`, or click **▶ Run** above a query.
+
+To run one query somewhere else, click **🔗 Run@DB** above it and choose another connection.
+
+JSQL suggests tables and columns, but it is not a full language server. For complete IntelliSense, use it together with the MSSQL extension.
+
+## Requirements
+
+- VS Code 1.140.1 or later
+- For SQL Server and Azure SQL: [.NET Runtime 10.0](https://dotnet.microsoft.com/download/dotnet/10.0) or later
+
+<details>
+<summary>Azure SQL sign-in</summary>
+
+- **Active Directory Interactive** uses VS Code's Microsoft sign-in. It reuses your existing session when possible, and asks you to sign in or consent if needed.
+- **Active Directory Default** uses the .NET credential chain.
+
+Choose the one to use when a connection doesn't say with `jSql.azureSqlAuthentication`.
+</details>
+
+## Saved results
+
+> **Results are saved to your disk without encryption.** If you work with sensitive data, turn this off with `jSql.saveResults.enabled`.
+
+Closing a result tab deletes its files. **JSQL: Delete Saved Results** deletes all of the current project.
 
 | Setting | Default | |
 |---|---|---|
 | `jSql.saveResults.enabled` | `true` | Turn off to never write results to disk |
-| `jSql.saveResults.limit` | `10` | How many results to bring back, the oldest are deleted |
+| `jSql.saveResults.limit` | `10` | How many results to bring back. The oldest are deleted |
 | `jSql.saveResults.location` | VS Code's storage | Full path of another folder |
-
-### Smart Drill
-Auto generate queries based on selected data points to explore related information quickly.
-
-## Requirements
-- VS Code 1.99.1 or higher
-- For SQL Server: .NET Runtime 10.0 or higher
-- Azure SQL Active Directory Interactive authentication requests SQL-resource tokens from VS Code's Microsoft sign-in, reusing an existing session when possible and prompting for sign-in or consent if needed. Active Directory Default uses the .NET credential chain.
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Found a bug or missing something? [Open an issue](https://github.com/tcd93/jsql/issues) or send a pull request.
 
 ## License
 
-MIT License
+[MIT](./LICENSE)
