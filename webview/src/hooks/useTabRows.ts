@@ -3,7 +3,7 @@ import { startWith } from "rxjs";
 import { getTabResultData, getTabResultRows } from "../store/tabResultDataStore";
 
 /** The rows of a tab, updated while they stream in, but not for every batch. */
-export const useBatchedData = (tabId: string): unknown[][] => {
+export const useTabRows = (tabId: string): unknown[][] => {
   // A copy, because the store adds to the same array
   const [rows, setRows] = useState(() => [...getTabResultRows(tabId)]);
   const resultData = getTabResultData(tabId);
