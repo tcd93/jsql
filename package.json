@@ -2,7 +2,7 @@
   "name": "jsql-extension",
   "displayName": "JSQL Editor",
   "description": "Advanced SQL editor with SQL Server integration",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "publisher": "jiiyung",
   "repository": {
     "type": "git",
@@ -61,6 +61,12 @@
         "title": "Choose SQL Connection",
         "category": "JSQL",
         "icon": "$(database)"
+      },
+      {
+        "command": "jSql.deleteSavedResults",
+        "title": "Delete Saved Results",
+        "category": "JSQL",
+        "icon": "$(trash)"
       }
     ],
     "keybindings": [
@@ -132,6 +138,25 @@
           "default": true,
           "description": "Enable CodeLens buttons above SQL statements. When enabled, clickable run buttons will appear above each SQL query for easy execution.",
           "scope": "window"
+        },
+        "jSql.saveResults.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Keep query results when VS Code closes and show them again the next time. The rows are written to disk without encryption. To remove them, close their tabs or run **JSQL: Delete Saved Results**.",
+          "scope": "window"
+        },
+        "jSql.saveResults.limit": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 1,
+          "description": "How many results to bring back. Older ones are deleted when VS Code starts again.",
+          "scope": "window"
+        },
+        "jSql.saveResults.location": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Full path of the folder to save results in, such as `D:\\JSQL results`. Each project gets its own subfolder. Leave empty to use VS Code's storage. Results that are already saved are not moved.",
+          "scope": "machine"
         },
         "jSql.useCodeMirror": {
           "type": "boolean",

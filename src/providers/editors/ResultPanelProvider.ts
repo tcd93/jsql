@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import {
   MessageService,
   QueryStateManager,
+  SavedResultsService,
   StatusBarService,
   getService,
 } from "../../services";
@@ -14,6 +15,7 @@ export class ResultPanelProvider
   private webviewView?: vscode.WebviewView;
   private readonly messageService: MessageService;
   private readonly statusBarService: StatusBarService;
+  private readonly savedResultsService: SavedResultsService;
   private readonly extensionUri: vscode.Uri;
 
   constructor(context: vscode.ExtensionContext) {
@@ -21,6 +23,8 @@ export class ResultPanelProvider
 
     this.messageService = getService(MessageService);
     this.statusBarService = getService(StatusBarService);
+    this.savedResultsService = getService(SavedResultsService);
+    this.registerHandlers();
 
     context.subscriptions.push(
       vscode.window.registerWebviewViewProvider(
@@ -44,24 +48,8 @@ export class ResultPanelProvider
     );
   }
 
-  /**
-   * Called when the webview panel (bottom panel) is resolved.
-   */
-  public async resolveWebviewView(
-    webviewView: vscode.WebviewView,
-    _context: vscode.WebviewViewResolveContext,
-    _token: vscode.CancellationToken
-  ): Promise<void> {
-    this.webviewView = webviewView;
-
-    webviewView.webview.options = {
-      enableScripts: true,
-    };
-    // result view only
-    webviewView.webview.html = this.getHtmlForWebview(
-      webviewView.webview,
-      "results"
-    );
+  /** Only once: moving the view resolves it again */
+  private registerHandlers(): void {
     this.messageService.registerHandler(
       "ext.streamingQuerySchema",
       (message) => {
@@ -144,6 +132,63 @@ export class ResultPanelProvider
       this.statusBarService.hideAggregationMetrics();
     });
 
+    this.messageService.registerHandler("wv.getSavedTabs", async () => {
+      this.notifyCustomEditor({
+        type: "ext.savedTabs",
+        payload: await this.savedResultsService.getTabs(),
+      });
+    });
+    this.messageService.registerHandler(
+      "wv.loadSavedRows",
+      async ({ payload: { tabId } }) => {
+        let error: string | undefined;
+        try {
+          await this.savedResultsService.readRows(tabId, (rows) =>
+            this.notifyCustomEditor({
+              type: "ext.savedRows",
+              payload: { tabId, rows },
+            })
+          );
+        } catch (cause) {
+          error = `Could not load the saved result: ${
+            cause instanceof Error ? cause.message : String(cause)
+          }`;
+        }
+        this.notifyCustomEditor({
+          type: "ext.savedRowsEnd",
+          payload: { tabId, error },
+        });
+      }
+    );
+    this.messageService.registerHandler("wv.saveTab", ({ payload }) => {
+      this.savedResultsService.saveTab(payload);
+    });
+    this.messageService.registerHandler(
+      "wv.deleteSavedTabs",
+      ({ payload }) => {
+        this.savedResultsService.deleteTabs(payload.tabIds);
+      }
+    );
+  }
+
+  /**
+   * Called when the webview panel (bottom panel) is resolved.
+   */
+  public async resolveWebviewView(
+    webviewView: vscode.WebviewView,
+    _context: vscode.WebviewViewResolveContext,
+    _token: vscode.CancellationToken
+  ): Promise<void> {
+    this.webviewView = webviewView;
+
+    webviewView.webview.options = {
+      enableScripts: true,
+    };
+    // result view only
+    webviewView.webview.html = this.getHtmlForWebview(
+      webviewView.webview,
+      "results"
+    );
     webviewView.webview.onDidReceiveMessage((message) => {
       this.messageService.invoke(message);
     });

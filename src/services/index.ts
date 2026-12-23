@@ -7,6 +7,7 @@ import { MetadataCacheService } from "./MetadataCacheService";
 import { OutputService } from "./OutputService";
 import { QueryHighlightService } from "./QueryHighlightService";
 import { QueryStateManager } from "./QueryStateManager";
+import { SavedResultsService } from "./SavedResultsService";
 import { StatusBarService } from "./StatusBarService";
 
 export * from "./extensions";
@@ -21,6 +22,7 @@ export * from "./ConnectionWizard";
 export * from "./ConnectionProfileService";
 export * from "./MetadataCacheService";
 export * from "./QueryHighlightService";
+export * from "./SavedResultsService";
 
 type ServiceFactory<T extends vscode.Disposable> = (
   container: ServiceContainer,
@@ -91,6 +93,7 @@ export function initializeServices(
   container.register(StatusBarService, () => new StatusBarService());
   container.register(QueryStateManager, () => new QueryStateManager());
   container.register(ConnectionService, () => new ConnectionService());
+  container.register(SavedResultsService, () => new SavedResultsService());
 
   // Initialize services that need to be created immediately
   container.get(MessageService);
@@ -101,6 +104,7 @@ export function initializeServices(
   container.get(QueryHighlightService);
   container.get(StatusBarService);
   container.get(QueryStateManager);
+  container.get(SavedResultsService);
 
   return container;
 }

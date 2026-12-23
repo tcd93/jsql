@@ -16,7 +16,10 @@ export const ResultStats: React.FC<{
   const rowCount = matches?.total ?? getTabResultRows(tabId).length;
 
   const status = isLoading
-    ? "running\u2026"
+    ? // Only a saved result is complete before its rows are here
+      stats?.complete
+      ? "loading\u2026"
+      : "running\u2026"
     : !stats?.complete
       ? "cancelled"
       : stats.durationMs !== undefined && formatDuration(stats.durationMs);

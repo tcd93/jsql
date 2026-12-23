@@ -10,7 +10,7 @@
         "--extensionDevelopmentPath=${workspaceFolder}"
       ],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
-      "preLaunchTask": "npm: build",
+      // "preLaunchTask": "npm: build",
       "env": {
         "DEBUG": "*",
         "debug": "*",

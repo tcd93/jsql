@@ -7,6 +7,7 @@ export * from "./schema";
 export * from "./QueryResults";
 export * from "./Aggregation";
 export * from "./diagnostics";
+export * from "./SavedTab";
 
 // Bridge types (NodeJS <-> .NET communication)
 export * from "./bridge";

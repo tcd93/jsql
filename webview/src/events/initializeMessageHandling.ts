@@ -4,6 +4,9 @@ import {
   handleDocumentDiagnostics,
   handleDocumentSyncStatus,
   handleQueryRunningChanged,
+  handleSavedRows,
+  handleSavedRowsEnd,
+  handleSavedTabs,
   handleSchemaDataErrorMessage,
   handleSchemaDataFoundMessage,
   handleSmartDrillError,
@@ -77,6 +80,11 @@ export const initializeMessageHandling = (): (() => void) => {
   registerHandler("ext.exportDataSuccess", handleExportDone);
   registerHandler("ext.exportDataError", handleExportDone);
 
+  // Saved result handlers
+  registerHandler("ext.savedTabs", handleSavedTabs);
+  registerHandler("ext.savedRows", handleSavedRows);
+  registerHandler("ext.savedRowsEnd", handleSavedRowsEnd);
+
   // Editor focus handler
   registerHandler("ext.editorFocusChanged", () => {
     useGlobalContextMenuStore.getState().closeContextMenu();
@@ -101,6 +109,9 @@ export const initializeMessageHandling = (): (() => void) => {
     unregisterHandler("ext.documentSyncStatus");
     unregisterHandler("ext.documentDiagnostics");
     unregisterHandler("ext.documentContent");
+    unregisterHandler("ext.savedTabs");
+    unregisterHandler("ext.savedRows");
+    unregisterHandler("ext.savedRowsEnd");
     unregisterHandler("ext.exportDataSuccess");
     unregisterHandler("ext.exportDataError");
     unregisterHandler("ext.editorFocusChanged");

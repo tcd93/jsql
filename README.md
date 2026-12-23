@@ -17,6 +17,15 @@ Modern interface that improves upon the standard MSSQL extension:
 - Column grouping, global filtering, resizing and sorting
 - Export capabilities: Excel, CSV, Markdown, Data Wrangler
 
+### Saved Results
+Results come back, with their sorting, pins and column widths, after VS Code restarts. **This writes the rows of your queries to disk, unencrypted.** Closing a result tab deletes its files, and `JSQL: Delete Saved Results` deletes all of the current project.
+
+| Setting | Default | |
+|---|---|---|
+| `jSql.saveResults.enabled` | `true` | Turn off to never write results to disk |
+| `jSql.saveResults.limit` | `10` | How many results to bring back, the oldest are deleted |
+| `jSql.saveResults.location` | VS Code's storage | Full path of another folder |
+
 ### Smart Drill
 Auto generate queries based on selected data points to explore related information quickly.
 

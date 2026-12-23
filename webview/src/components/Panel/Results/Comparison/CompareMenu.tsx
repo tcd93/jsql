@@ -1,8 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { VscDiff } from "react-icons/vsc";
 import { useShallow } from "zustand/react/shallow";
-import { getTabResultRows } from "../../../../store/tabResultDataStore";
-import { TabData, useTabStore } from "../../../../store/tabStore";
+import { getRowCount, TabData, useTabStore } from "../../../../store/tabStore";
 import { getKeyCandidates } from "../../../../utils/comparisonUtils";
 import { formatTime } from "../../../../utils/formatUtils";
 import buttonStyles from "../Toolbar/ToolbarButton.module.css";
@@ -57,7 +56,7 @@ export const CompareMenu: React.FC<{ tabId: string }> = ({ tabId }) => {
               tab?.schema ?? [],
             );
             const key = candidates.find(({ isLikelyKey }) => isLikelyKey);
-            const rowCount = getTabResultRows(other.id).length;
+            const rowCount = getRowCount(other);
             return (
               <button
                 key={other.id}

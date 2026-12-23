@@ -4,6 +4,7 @@ import {
   getSortedRowModel,
   getFilteredRowModel,
   ColumnDef,
+  functionalUpdate,
   getGroupedRowModel,
   getExpandedRowModel,
   Row,
@@ -96,6 +97,10 @@ const ResultsTable: React.FC<ResultsTableProps> = ({
     useShallow((state) => state.getTab(tabId)?.expandedState),
   );
   const columnOrder = useTabStore((state) => state.getTab(tabId)?.columnOrder);
+  const sorting = useTabStore((state) => state.getTab(tabId)?.sorting);
+  const columnSizing = useTabStore(
+    (state) => state.getTab(tabId)?.columnSizing,
+  );
   const comparisonResult = useComparisonResultStore((state) =>
     state.tabId === tabId ? state.result : null,
   );
@@ -228,6 +233,21 @@ const ResultsTable: React.FC<ResultsTableProps> = ({
       columnPinning,
       expanded: expandedState ?? {},
       grouping: groupedColumns,
+      sorting: sorting ?? [],
+      columnSizing: columnSizing ?? {},
+    },
+    onSortingChange: (updaterOrValue) => {
+      useTabStore.getState().updateTab(tabId, {
+        sorting: functionalUpdate(updaterOrValue, table.getState().sorting),
+      });
+    },
+    onColumnSizingChange: (updaterOrValue) => {
+      useTabStore.getState().updateTab(tabId, {
+        columnSizing: functionalUpdate(
+          updaterOrValue,
+          table.getState().columnSizing,
+        ),
+      });
     },
     onColumnOrderChange: (updaterOrValue) => {
       const newOrder =

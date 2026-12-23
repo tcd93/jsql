@@ -10,6 +10,7 @@ import {
   initializeServices,
   MessageService,
   disposeServices,
+  SavedResultsService,
 } from "./services";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -85,12 +86,18 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   );
 
+  const deleteSavedResultsCommand = vscode.commands.registerCommand(
+    "jSql.deleteSavedResults",
+    () => getService(SavedResultsService).deleteAll()
+  );
+
   context.subscriptions.push(
     openEditorCommand,
     chooseConnectionCommand,
     executeAllQueriesCommand,
     executeQueryAtCursorCommand,
-    cancelAllQueriesCommand
+    cancelAllQueriesCommand,
+    deleteSavedResultsCommand
   );
 
   new ResultPanelProvider(context);

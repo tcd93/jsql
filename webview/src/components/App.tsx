@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { initializeMessageHandling } from "../events/initializeMessageHandling";
+import { startSavingResults } from "../handlers";
 import { useComparisonSync } from "../hooks/useComparisonSync";
 import { useSmartDrillStore } from "../store/smartDrillStore";
 import { useTabStore } from "../store/tabStore";
@@ -72,8 +73,13 @@ const App: React.FC = () => {
   // Initialize message handling
   useEffect(() => {
     const cleanup = initializeMessageHandling();
-    return cleanup;
-  }, []);
+    const stopSaving =
+      viewType.trim() === "results" ? startSavingResults() : undefined;
+    return (): void => {
+      stopSaving?.();
+      cleanup();
+    };
+  }, [viewType]);
 
   useComparisonSync();
 

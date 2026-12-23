@@ -1,12 +1,17 @@
-import { SchemaField } from "@src/types";
+import { SavedTab, SchemaField } from "@src/types";
 import { generateQueryTitle } from "@src/utils";
-import { ExpandedState } from "@tanstack/react-table";
+import {
+  ColumnSizingState,
+  ExpandedState,
+  SortingState,
+} from "@tanstack/react-table";
 import { create } from "zustand";
 import { useGlobalContextMenuStore } from "./globalContextMenuStore";
 import { useSmartDrillStore } from "./smartDrillStore";
 import {
   createTabResultData,
   deleteTabResultData,
+  getTabResultRows,
 } from "./tabResultDataStore";
 
 interface StreamStats {
@@ -56,6 +61,13 @@ export interface TabData {
   columnOrder: string[];
   /** Expanded state */
   expandedState: ExpandedState;
+  sorting: SortingState;
+  /** Only the columns that the user resized */
+  columnSizing: ColumnSizingState;
+  /** Set for a saved result until its rows are loaded, which happens when they are needed */
+  savedRows?: "pending" | "loading";
+  /** Set for a saved result, whose rows may not be loaded yet */
+  rowCount?: number;
 }
 
 export interface Comparison {
@@ -73,6 +85,8 @@ interface TabState {
   activeTabId: string | null;
   comparison: Comparison | null;
   addTab: (query: string, queryId: string, tabId: string) => void;
+  /** Brings back saved results, without their rows */
+  restoreTabs: (savedTabs: SavedTab[]) => void;
   getTab: (id: string) => TabData | undefined;
   getTabsByQueryId: (queryId: string) => TabData[];
   closeTab: (id: string) => void;
@@ -135,6 +149,8 @@ export const useTabStore = create<TabState>((set, get) => ({
       pinnedColumns: [],
       columnOrder: [],
       expandedState: {},
+      sorting: [],
+      columnSizing: {},
     };
 
     createTabResultData(tabId);
@@ -146,6 +162,28 @@ export const useTabStore = create<TabState>((set, get) => ({
 
     // clear smart drill store
     useSmartDrillStore.getState().clearSelection();
+  },
+
+  restoreTabs: (savedTabs): void => {
+    const restored = savedTabs
+      .filter(({ id }) => !get().getTab(id))
+      .map(
+        (tab): TabData => ({
+          ...tab,
+          groupedColumns: tab.groupedColumns.map(
+            ({ id, header }) => new GroupedColumn(id, header),
+          ),
+          isLoading: false,
+          isCancelled: false,
+          savedRows: "pending",
+        }),
+      );
+    restored.forEach(({ id }) => createTabResultData(id));
+    // A new query may have opened its tab already
+    set(({ tabs, activeTabId }) => ({
+      tabs: [...restored, ...tabs],
+      activeTabId: activeTabId ?? restored.at(-1)?.id ?? null,
+    }));
   },
 
   closeTab: (id: string): void => {
@@ -322,3 +360,6 @@ export const useTabStore = create<TabState>((set, get) => ({
     set({ comparison: null });
   },
 }));
+
+export const getRowCount = (tab: TabData): number =>
+  tab.rowCount ?? getTabResultRows(tab.id).length;

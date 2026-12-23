@@ -5,6 +5,7 @@ import {
   FindTablesRequest,
   SmartDrillCellSelection,
 } from "../QueryRequest";
+import { SavedTab } from "../SavedTab";
 
 // Base message interface
 export interface WebviewMessage<T = unknown> {
@@ -76,6 +77,24 @@ export interface ExportDataMessage
   type: "wv.exportData";
 }
 
+export interface GetSavedTabsMessage extends WebviewMessage<void> {
+  type: "wv.getSavedTabs";
+}
+
+export interface LoadSavedRowsMessage
+  extends WebviewMessage<{ tabId: string }> {
+  type: "wv.loadSavedRows";
+}
+
+export interface SaveTabMessage extends WebviewMessage<SavedTab> {
+  type: "wv.saveTab";
+}
+
+export interface DeleteSavedTabsMessage
+  extends WebviewMessage<{ tabIds: string[] }> {
+  type: "wv.deleteSavedTabs";
+}
+
 export type WebviewToExtensionMessage =
   | ExecuteStreamingQueryMessage
   | FindMatchingTablesMessage
@@ -85,7 +104,11 @@ export type WebviewToExtensionMessage =
   | UpdateStatusBarAggregationMessage
   | ClearStatusBarAggregationMessage
   | SetActiveTabMessage
-  | ExportDataMessage;
+  | ExportDataMessage
+  | GetSavedTabsMessage
+  | LoadSavedRowsMessage
+  | SaveTabMessage
+  | DeleteSavedTabsMessage;
 
 export type WebviewToExtensionMessageTypeMap = {
   [K in WebviewToExtensionMessage["type"]]: Extract<

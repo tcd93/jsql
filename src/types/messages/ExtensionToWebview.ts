@@ -4,6 +4,7 @@ import {
 } from "../ConnectionProfile";
 import { SmartDrillTableRequest } from "../QueryRequest";
 import { StreamingCompleteResult, StreamingDataResult } from "../QueryResults";
+import { SavedTab } from "../SavedTab";
 import { SchemaData, SchemaField } from "../schema";
 import { WebviewMessage } from "./WebviewToExtension";
 
@@ -182,6 +183,21 @@ export interface QueryRunningChangedMessage
   type: "ext.queryRunningChanged";
 }
 
+export interface SavedTabsMessage extends WebviewMessage<SavedTab[]> {
+  type: "ext.savedTabs";
+}
+
+export interface SavedRowsMessage
+  extends WebviewMessage<{ tabId: string; rows: unknown[][] }> {
+  type: "ext.savedRows";
+}
+
+/** All rows are sent, or `error` says why they can't be */
+export interface SavedRowsEndMessage
+  extends WebviewMessage<{ tabId: string; error?: string }> {
+  type: "ext.savedRowsEnd";
+}
+
 export type ExtensionToWebviewMessage =
   | QueryRunningChangedMessage
   | SmartDrillTablesFoundMessage
@@ -201,7 +217,10 @@ export type ExtensionToWebviewMessage =
   | DocumentDiagnosticsMessage
   | EditorFocusChangedMessage
   | ExportDataSuccessMessage
-  | ExportDataErrorMessage;
+  | ExportDataErrorMessage
+  | SavedTabsMessage
+  | SavedRowsMessage
+  | SavedRowsEndMessage;
 
 export type ExtensionToWebviewMessageTypeMap = {
   [M in ExtensionToWebviewMessage as M["type"]]: M;

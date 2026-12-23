@@ -203,5 +203,11 @@ export const formatCell = (
 };
 
 /** e.g. "22:41:07" */
-export const formatTime = (timestamp: number): string =>
-  new Date(timestamp).toLocaleTimeString("en-GB");
+export const formatTime = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  const time = date.toLocaleTimeString("en-GB");
+  // Saved results can be from another day
+  return date.toDateString() === new Date().toDateString()
+    ? time
+    : `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}`;
+};
