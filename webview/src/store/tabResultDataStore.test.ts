@@ -39,33 +39,36 @@ describe("tabResultDataStore", () => {
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("waits longer between updates as the result grows", () => {
+  it("waits longer between updates when the grid is slow to show them", () => {
     vi.useFakeTimers();
     createTabResultData(tabId);
+    const resultData = getTabResultData(tabId);
     const onChange = vi.fn();
-    getTabResultData(tabId)?.rowsChanged.subscribe(onChange);
-    const addRows = (count: number): void =>
-      appendTabResultData(
-        tabId,
-        Array.from({ length: count }, () => []),
-      );
+    resultData?.rowsChanged.subscribe(onChange);
     const expectUpdateAfter = (ms: number): void => {
       onChange.mockClear();
+      appendTabResultData(tabId, [[1]]);
       vi.advanceTimersByTime(ms - 1);
+      // More rows don't put off an update
+      appendTabResultData(tabId, [[2]]);
       expect(onChange).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
       expect(onChange).toHaveBeenCalledOnce();
     };
+    const showAfter = (ms: number): void => {
+      vi.advanceTimersByTime(ms);
+      resultData?.updateShown();
+    };
 
-    addRows(1);
-    addRows(1);
     expectUpdateAfter(50);
-    addRows(9_998);
-    // More rows don't put off an update
-    addRows(100_000);
-    expectUpdateAfter(200);
-    addRows(1);
+    showAfter(100);
+    expectUpdateAfter(400);
+    showAfter(5000);
     expectUpdateAfter(2000);
+    showAfter(1);
+    // Not the answer to an update
+    showAfter(1000);
+    expectUpdateAfter(50);
   });
 
   it("shows waiting rows at once when asked, and only then", () => {

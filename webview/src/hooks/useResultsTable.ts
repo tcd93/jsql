@@ -2,7 +2,6 @@ import {
   ColumnDef,
   ColumnPinningState,
   functionalUpdate,
-  getCoreRowModel,
   getExpandedRowModel,
   getFilteredRowModel,
   getGroupedRowModel,
@@ -14,6 +13,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { setDisplayedRowsSource } from "../store/tabResultDataStore";
 import { useTabStore } from "../store/tabStore";
+import { getReusingCoreRowModel } from "../utils/coreRowModel";
 import { exactAggregationFns } from "../utils/numericColumns";
 
 interface UseResultsTableOptions {
@@ -105,7 +105,7 @@ export const useResultsTable = (
     aggregationFns: exactAggregationFns,
     enableColumnResizing: true,
     enableColumnPinning: true,
-    getCoreRowModel: getCoreRowModel(),
+    getCoreRowModel: getReusingCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     columnResizeMode: "onChange",

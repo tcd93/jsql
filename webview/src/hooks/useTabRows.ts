@@ -18,5 +18,9 @@ export const useTabRows = (tabId: string): unknown[][] => {
     };
   }, [resultData]);
 
+  useEffect(() => {
+    resultData?.updateShown();
+  }, [resultData, rows]);
+
   return rows;
 };

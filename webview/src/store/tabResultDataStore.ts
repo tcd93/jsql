@@ -2,13 +2,15 @@ import { Observable, Subject } from "rxjs";
 
 const MIN_UPDATE_DELAY_MS = 50;
 const MAX_UPDATE_DELAY_MS = 2000;
-/** The grid processes all its rows again at each update, so the more it has, the less often */
-const ROWS_PER_DELAY_MS = 50;
+/** Leaves the panel free for most of the time, also when an update is slow, such as in a sorted grid */
+const DELAY_PER_UPDATE_TIME = 4;
 
 export interface TabResultDataSource {
   /** Emits after rows were added, but not for every batch */
   readonly rowsChanged: Observable<void>;
   getRows(): unknown[][];
+  /** To be called when the grid shows the rows of the last update */
+  updateShown(): void;
 }
 
 class TabResultData implements TabResultDataSource {
@@ -17,6 +19,8 @@ class TabResultData implements TabResultDataSource {
   private readonly subject = new Subject<void>();
   readonly rowsChanged = this.subject.asObservable();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private updateStart: number | undefined;
+  private updateTime = 0;
 
   append(rows: unknown[][]): void {
     for (const row of rows) {
@@ -26,7 +30,7 @@ class TabResultData implements TabResultDataSource {
       () => this.flush(),
       Math.min(
         MAX_UPDATE_DELAY_MS,
-        Math.max(MIN_UPDATE_DELAY_MS, this.rows.length / ROWS_PER_DELAY_MS),
+        Math.max(MIN_UPDATE_DELAY_MS, this.updateTime * DELAY_PER_UPDATE_TIME),
       ),
     );
   }
@@ -36,7 +40,15 @@ class TabResultData implements TabResultDataSource {
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
+      this.updateStart = performance.now();
       this.subject.next();
+    }
+  }
+
+  updateShown(): void {
+    if (this.updateStart !== undefined) {
+      this.updateTime = performance.now() - this.updateStart;
+      this.updateStart = undefined;
     }
   }
 

@@ -16,6 +16,11 @@ Did the migration change anything? Does staging match production? Run both queri
 - **Total** any column: sum, average, median, count, unique count and more
 - **Search** all columns at once, sort, pin, resize and reorder
 
+### Large results stay useful
+Sort, search, group and compare **all** the rows you loaded. JSQL has no row limit for these, and it doesn't cut off long values. By default, the MSSQL extension turns off sorting and filtering above 5,000 rows, and cuts values after 65,535 characters.
+
+Tested with 500,000 rows. Results are kept in memory, so the real limit is your computer.
+
 ### Start reading before the query ends
 Rows show up while the query is still running. Every result set gets its own tab, named after its table, and you can rename it.
 
