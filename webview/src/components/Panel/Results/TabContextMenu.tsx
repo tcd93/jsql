@@ -10,6 +10,7 @@ interface TabContextMenuProps {
   tabId: string;
   tabIndex: number;
   totalTabs: number;
+  onRename: () => void;
 }
 
 export const TabContextMenu: React.FC<TabContextMenuProps> = ({
@@ -18,6 +19,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
   tabId,
   tabIndex,
   totalTabs,
+  onRename,
 }: TabContextMenuProps) => {
   const closeTab = useTabStore((state) => state.closeTab);
   const closeOtherTabs = useTabStore((state) => state.closeOtherTabs);
@@ -60,6 +62,16 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
       tabIndex={0}
       ref={menuRef}
     >
+      <button
+        className={styles.menuItem}
+        role="menuitem"
+        onClick={() => {
+          closeContextMenu();
+          onRename();
+        }}
+      >
+        Rename
+      </button>
       <button
         className={styles.menuItem}
         role="menuitem"

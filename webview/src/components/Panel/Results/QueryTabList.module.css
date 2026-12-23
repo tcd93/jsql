@@ -63,6 +63,14 @@
   line-height: 1.2;
 }
 
+.titleInput {
+  width: 130px;
+  height: 18px;
+  margin: -1px 0;
+  padding: 0 4px;
+  font-size: 13px;
+}
+
 /* Gives way to the title when there are many tabs */
 .tabTime {
   flex: 0 1000 auto;

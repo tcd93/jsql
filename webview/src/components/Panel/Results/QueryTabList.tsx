@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useRef } from "react";
+import React, { useMemo, useEffect, useRef, useState } from "react";
 import { FaTimes } from "react-icons/fa";
 import { Tab, Tabs, TabList, TabPanel } from "react-tabs";
 import { useGlobalContextMenuStore } from "../../../store/globalContextMenuStore";
@@ -9,6 +9,7 @@ import { getVSCodeAPI } from "../../../utils/vscode";
 import QueryTab from "./QueryTab";
 import styles from "./QueryTabList.module.css";
 import { TabContextMenu } from "./TabContextMenu";
+import { TabTitleInput } from "./TabTitleInput";
 
 const QueryTabList: React.FC = () => {
   const setContextMenu = useGlobalContextMenuStore(
@@ -22,6 +23,7 @@ const QueryTabList: React.FC = () => {
   const activeTabId = useTabStore((state) => state.activeTabId);
   const closeTab = useTabStore((state) => state.closeTab);
   const setActiveTab = useTabStore((state) => state.setActiveTab);
+  const [renamedTabId, setRenamedTabId] = useState<string | null>(null);
 
   // Track previous activeTabId to send to extension
   const previousActiveTabId = useRef<string | null>(null);
@@ -134,7 +136,17 @@ const QueryTabList: React.FC = () => {
                 name={tab.query}
                 title={tab.query}
               >
-                <span className={styles.tabTitle}>{tab.title}</span>
+                {renamedTabId === tab.id ? (
+                  <TabTitleInput
+                    title={tab.title}
+                    onDone={(title) => {
+                      useTabStore.getState().updateTab(tab.id, { title });
+                      setRenamedTabId(null);
+                    }}
+                  />
+                ) : (
+                  <span className={styles.tabTitle}>{tab.title}</span>
+                )}
                 <span className={styles.tabTime}>
                   {formatTime(tab.timestamp)}
                 </span>
@@ -173,6 +185,7 @@ const QueryTabList: React.FC = () => {
           tabId={tabContextMenu.tabId}
           tabIndex={tabContextMenu.tabIndex}
           totalTabs={tabLength}
+          onRename={() => setRenamedTabId(tabContextMenu.tabId)}
         />
       )}
     </>
