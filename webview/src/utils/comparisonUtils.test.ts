@@ -1,187 +1,179 @@
 import { SchemaField } from "@src/types";
 import { describe, expect, it } from "vitest";
 import {
-  ComparisonAccumulator,
-  compareTabData,
+  ComparisonResult,
+  getKeyCandidates,
   mapColumns,
+  RowComparison,
 } from "./comparisonUtils";
 
 const schema = (names: string[]): SchemaField[] =>
   names.map((name) => ({ name, type: "nvarchar" }));
 
-describe("comparisonUtils", () => {
-  it("matches rows by key when result order differs", () => {
-    const mappings = mapColumns(schema(["id", "name"]), schema(["name", "id"]));
-    const result = compareTabData(
+const compare = (
+  baseRows: unknown[][],
+  comparisonRows: unknown[][],
+  columns: string[] | [string[], string[]],
+  keys = ["id"],
+): ComparisonResult => {
+  const [base, comparison] = Array.isArray(columns[0])
+    ? (columns as [string[], string[]])
+    : [columns as string[], columns as string[]];
+  return new RowComparison(
+    baseRows,
+    comparisonRows,
+    mapColumns(schema(base), schema(comparison)),
+    keys,
+  ).getResult();
+};
+
+describe("RowComparison", () => {
+  it("matches rows by key when row and column order differ", () => {
+    const comparisonRows = [
+      ["Bobby", 2],
+      ["Alice", 1],
+    ];
+    const result = compare(
       [
         [1, "Alice"],
         [2, "Bob"],
       ],
+      comparisonRows,
       [
-        ["Bobby", 2],
-        ["Alice", 1],
+        ["id", "name"],
+        ["name", "id"],
       ],
-      mappings,
-      ["id"],
     );
 
-    expect(result.matchedRows).toBe(2);
-    expect(result.differences).toEqual(new Set(["0,0"]));
-    expect(result.baseDifferences).toEqual(new Set(["1,1"]));
-    expect(result.comparisonDifferenceDetails.get("0,0")).toEqual({
-      baseValue: "Bob",
-      comparisonValue: "Bobby",
-      columnName: "name",
+    expect(result.differences).toEqual([["Bobby", 2]]);
+    expect(result.diffs.get(comparisonRows[0])).toEqual({
+      kind: "changed",
+      rowNumber: 1,
+      oldValues: new Map([[0, "Bob"]]),
     });
-    expect(result.baseDifferenceDetails.get("1,1")).toEqual({
-      baseValue: "Bob",
-      comparisonValue: "Bobby",
-      columnName: "name",
+    expect(result.changedCells).toBe(1);
+  });
+
+  it("lists changed, added and removed rows, with the columns of the new result", () => {
+    const result = compare(
+      [
+        [1, "Alice", "x"],
+        [2, "Bob", "x"],
+        [4, "Dave", "x"],
+      ],
+      [
+        [true, "Carol", 3],
+        [true, "Alicia", 1],
+        [true, "Dave", 4],
+      ],
+      [
+        ["id", "name", "old"],
+        ["new", "name", "id"],
+      ],
+    );
+
+    expect(result.counts).toEqual({
+      changed: 1,
+      added: 1,
+      removed: 1,
+      skipped: 0,
+    });
+    expect(result.differences).toEqual([
+      [true, "Alicia", 1],
+      [true, "Carol", 3],
+      [undefined, "Bob", 2],
+    ]);
+    expect(result.diffs.get(result.differences[2])).toEqual({
+      kind: "removed",
+      rowNumber: 2,
     });
   });
 
-  it("marks duplicate keys ambiguous instead of matching by position", () => {
-    const mappings = mapColumns(schema(["id", "name"]), schema(["id", "name"]));
-    const result = compareTabData(
-      [
-        [1, "Alice"],
-        [2, "Bob"],
-      ],
-      [
-        [1, "Alice"],
-        [2, "Bob"],
-        [2, "Robert"],
-      ],
-      mappings,
-      ["id"],
-    );
+  it.each([
+    ["new", [[2, "Bob"]], [[2, "Bob"], [2, "Robert"]]],
+    ["older", [[2, "Bob"], [2, "Robert"]], [[2, "Bob"]]],
+  ])(
+    "skips rows of both results when a key is not unique in the %s one",
+    (_, baseRows, comparisonRows) => {
+      const result = compare(baseRows, comparisonRows, ["id", "name"]);
 
-    expect(result.duplicateBaseRows.size).toBe(0);
-    expect(result.duplicateComparisonRows).toEqual(new Set([1, 2]));
-    expect(result.ambiguousComparisonRows).toEqual(new Set([1, 2]));
-    expect(result.differences.size).toBe(0);
-  });
+      expect(result.counts.skipped).toBe(3);
+      expect(result.differences).toEqual([]);
+      expect([...baseRows, ...comparisonRows].map((row) => result.diffs.get(row)?.kind)).toEqual(
+        ["skipped", "skipped", "skipped"],
+      );
+    },
+  );
 
-  it("flags ambiguous rows on both sides when only the base has duplicate keys", () => {
-    const mappings = mapColumns(schema(["id", "name"]), schema(["id", "name"]));
-    const result = compareTabData(
-      [
-        [1, "Alice"],
-        [1, "Alicia"],
-      ],
-      [[1, "Alice"]],
-      mappings,
-      ["id"],
-    );
-
-    expect(result.duplicateBaseRows).toEqual(new Set([0, 1]));
-    expect(result.ambiguousBaseRows).toEqual(new Set([0, 1]));
-    expect(result.ambiguousComparisonRows).toEqual(new Set([0]));
-    expect(result.duplicateComparisonRows.size).toBe(0);
-    expect(result.differences.size).toBe(0);
-  });
-
-  it("counts added and removed rows by key", () => {
-    const mappings = mapColumns(schema(["id", "name"]), schema(["id", "name"]));
-    const result = compareTabData(
-      [
-        [1, "Alice"],
-        [2, "Bob"],
-      ],
-      [
-        [1, "Alice"],
-        [3, "Carol"],
-      ],
-      mappings,
-      ["id"],
-    );
-
-    expect(result.unmatchedComparisonRows).toEqual(new Set([1]));
-    expect(result.unmatchedBaseRows).toBe(1);
-  });
-
-  it("supports composite keys and treats null keys as unmatched", () => {
-    const mappings = mapColumns(
-      schema(["tenantId", "itemId", "value"]),
-      schema(["tenantId", "itemId", "value"]),
-    );
-    const result = compareTabData(
-      [
-        [1, 7, "same"],
-        [1, null, "no key"],
-      ],
-      [
-        [1, 7, "same"],
-        [1, null, "no key"],
-      ],
-      mappings,
+  it("supports composite keys and skips rows with a NULL key", () => {
+    const rows = (): unknown[][] => [
+      [1, 7, "same"],
+      [1, 8, "same"],
+      [1, null, "no key"],
+    ];
+    const result = compare(
+      rows(),
+      rows(),
+      ["tenantId", "itemId", "value"],
       ["tenantId", "itemId"],
     );
 
-    expect(result.matchedRows).toBe(1);
-    expect(result.unmatchedBaseRows).toBe(0);
-    expect(result.unmatchedComparisonRows).toEqual(new Set());
-    expect(result.unmatchableBaseRows).toEqual(new Set([1]));
-    expect(result.unmatchableComparisonRows).toEqual(new Set([1]));
-    expect(result.ambiguousBaseRows).toEqual(new Set([1]));
-    expect(result.ambiguousComparisonRows).toEqual(new Set([1]));
+    expect(result.counts).toEqual({
+      changed: 0,
+      added: 0,
+      removed: 0,
+      skipped: 2,
+    });
   });
 
-  it("does not report NULL-key rows as added or removed", () => {
-    const mappings = mapColumns(schema(["id", "value"]), schema(["id", "value"]));
-    const result = compareTabData(
-      [[null, "base"]],
-      [[null, "comparison"]],
-      mappings,
-      ["id"],
-    );
-
-    expect(result.unmatchableBaseRows).toEqual(new Set([0]));
-    expect(result.unmatchableComparisonRows).toEqual(new Set([0]));
-    expect(result.unmatchedBaseRows).toBe(0);
-    expect(result.unmatchedBaseRowIndexes.size).toBe(0);
-    expect(result.unmatchedComparisonRows.size).toBe(0);
-  });
-
-  it("excludes duplicate column names because their mapping is ambiguous", () => {
-    expect(
-      mapColumns(schema(["id", "value", "value"]), schema(["id", "value"])).map(
-        (mapping) => mapping.columnName,
-      ),
-    ).toEqual(["id"]);
-  });
-
-  it("updates only newly streamed rows and matches full comparison output", () => {
-    const mappings = mapColumns(schema(["id", "value"]), schema(["id", "value"]));
+  it("updates only newly streamed rows and matches a full comparison", () => {
+    const columns = ["id", "value"];
     const baseRows: unknown[][] = [
       [1, "base"],
       [2, "base only"],
     ];
-    const comparisonRows: unknown[][] = [[1, "old"]];
-    const accumulator = new ComparisonAccumulator(
+    const comparisonRows: unknown[][] = [[1, "new"]];
+    const comparison = new RowComparison(
       baseRows,
       comparisonRows,
-      mappings,
+      mapColumns(schema(columns), schema(columns)),
       ["id"],
     );
-
-    expect(accumulator.result).toEqual(
-      compareTabData(baseRows, comparisonRows, mappings, ["id"]),
-    );
+    expect(comparison.getResult().counts).toMatchObject({
+      changed: 1,
+      removed: 1,
+    });
 
     comparisonRows.push([1, "duplicate"], [2, "now matched"]);
-    expect(accumulator.update()).toBe(true);
-    expect(accumulator.result).toEqual(
-      compareTabData(baseRows, comparisonRows, mappings, ["id"]),
-    );
-    expect(accumulator.result.duplicateComparisonRows).toEqual(new Set([0, 1]));
-    expect(accumulator.result.unmatchedBaseRows).toBe(0);
+    expect(comparison.update()).toBe(true);
+    const expected = compare(baseRows, comparisonRows, columns);
+    expect(comparison.getResult()).toEqual(expected);
+    expect(expected.counts).toEqual({
+      changed: 1,
+      added: 0,
+      removed: 0,
+      skipped: 3,
+    });
+    expect(expected.changedCells).toBe(1);
 
-    baseRows.push([null, "unmatchable"]);
-    expect(accumulator.update()).toBe(true);
-    expect(accumulator.result).toEqual(
-      compareTabData(baseRows, comparisonRows, mappings, ["id"]),
-    );
-    expect(accumulator.update()).toBe(false);
+    baseRows.push([null, "no key"]);
+    expect(comparison.update()).toBe(true);
+    expect(comparison.getResult().counts.skipped).toBe(4);
+    expect(comparison.update()).toBe(false);
+  });
+});
+
+describe("getKeyCandidates", () => {
+  it("puts likely keys first, and leaves out names that are not shared or not unique", () => {
+    expect(
+      getKeyCandidates(
+        schema(["name", "order_id", "ID", "value", "value", "old"]),
+        schema(["value", "id", "name", "order_id"]),
+      ),
+    ).toEqual([
+      { name: "ID", isLikelyKey: true },
+      { name: "order_id", isLikelyKey: true },
+      { name: "name", isLikelyKey: false },
+    ]);
   });
 });

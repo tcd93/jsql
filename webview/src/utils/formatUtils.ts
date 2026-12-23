@@ -201,3 +201,7 @@ export const formatCell = (
       return stringValue;
   }
 };
+
+/** e.g. "22:41:07" */
+export const formatTime = (timestamp: number): string =>
+  new Date(timestamp).toLocaleTimeString("en-GB");

@@ -3,19 +3,17 @@ import React, { JSX, useCallback, useMemo } from "react";
 import { useGlobalContextMenuStore } from "../../../../store/globalContextMenuStore";
 import { useSmartDrillStore } from "../../../../store/smartDrillStore";
 import { useTabStore } from "../../../../store/tabStore";
-import { ComparisonResult } from "../../../../utils/comparisonUtils";
+import { RowDiff } from "../../../../utils/comparisonUtils";
 import { formatCell, isNumericType } from "../../../../utils/formatUtils";
 import { CellContextMenu } from "./CellContextMenu";
 import styles from "./DataCell.module.css";
 
 const DataCellFunc = ({
   cell,
-  comparisonResult,
-  comparisonSide,
+  diff,
 }: {
   cell: Cell<unknown[], unknown>;
-  comparisonResult?: ComparisonResult | null;
-  comparisonSide: "base" | "comparison";
+  diff?: RowDiff;
 }): JSX.Element => {
   const { column } = cell;
   const { table } = cell.getContext();
@@ -59,70 +57,10 @@ const DataCellFunc = ({
   const selectRectangle = useSmartDrillStore((state) => state.selectRectangle);
 
   const dataColumnIndex = cell.column.columnDef.meta?.["dataIndex"];
-  const originalRowIndex = cell.row.index;
-  const isDifferent =
-    comparisonResult && typeof dataColumnIndex === "number"
-      ? (comparisonSide === "base"
-          ? comparisonResult.baseDifferences
-          : comparisonResult.differences
-        ).has(`${originalRowIndex},${dataColumnIndex}`)
-      : false;
-  const differenceKey =
-    typeof dataColumnIndex === "number"
-      ? `${originalRowIndex},${dataColumnIndex}`
-      : "";
-  const differenceDetail =
-    comparisonSide === "base"
-      ? comparisonResult?.baseDifferenceDetails.get(differenceKey)
-      : comparisonResult?.comparisonDifferenceDetails.get(differenceKey);
-  const isAmbiguousKey =
-    comparisonSide === "base"
-      ? (comparisonResult?.ambiguousBaseRows.has(originalRowIndex) ?? false)
-      : (comparisonResult?.ambiguousComparisonRows.has(originalRowIndex) ??
-        false);
-  const isDuplicateKey =
-    comparisonSide === "base"
-      ? (comparisonResult?.duplicateBaseRows.has(originalRowIndex) ?? false)
-      : (comparisonResult?.duplicateComparisonRows.has(originalRowIndex) ??
-        false);
-  const isUnmatched =
-    comparisonSide === "base"
-      ? (comparisonResult?.unmatchedBaseRowIndexes.has(originalRowIndex) ??
-        false)
-      : (comparisonResult?.unmatchedComparisonRows.has(originalRowIndex) ??
-        false);
-  const isUnmatchableKey =
-    comparisonSide === "base"
-      ? (comparisonResult?.unmatchableBaseRows.has(originalRowIndex) ?? false)
-      : (comparisonResult?.unmatchableComparisonRows.has(originalRowIndex) ??
-        false);
-  const rowKey =
-    comparisonSide === "base"
-      ? comparisonResult?.baseRowKeys.get(originalRowIndex)
-      : comparisonResult?.comparisonRowKeys.get(originalRowIndex);
-  const comparisonTitle = isUnmatchableKey
-    ? `This row has a NULL or missing comparison key (${rowKey ?? "key unavailable"}); it cannot be classified as added or removed`
-    : isAmbiguousKey
-      ? isDuplicateKey
-        ? `This row has a duplicate key (${rowKey ?? "key unavailable"}); its matching row is ambiguous`
-        : `This row's key is duplicated in the other result (${rowKey ?? "key unavailable"}); its matching row is ambiguous`
-      : isUnmatched
-        ? `${comparisonSide === "base" ? "Removed" : "Added"} row (${rowKey ?? "key unavailable"}); no row with this key exists in the ${
-            comparisonSide === "base" ? "comparison" : "base"
-          } result`
-        : differenceDetail
-          ? `Compared values for ${differenceDetail.columnName}:\nBase: ${
-              differenceDetail.baseValue === null ||
-              differenceDetail.baseValue === undefined
-                ? "NULL"
-                : String(differenceDetail.baseValue)
-            }\nComparison: ${
-              differenceDetail.comparisonValue === null ||
-              differenceDetail.comparisonValue === undefined
-                ? "NULL"
-                : String(differenceDetail.comparisonValue)
-            }`
-          : (cell.getValue()?.toString() ?? "");
+  const isChanged =
+    typeof dataColumnIndex === "number" &&
+    diff?.oldValues?.has(dataColumnIndex) === true;
+  const oldValue = isChanged ? diff.oldValues?.get(dataColumnIndex) : undefined;
 
   const handleCellPointerDown = useCallback(
     (event: React.PointerEvent) => {
@@ -190,10 +128,22 @@ const DataCellFunc = ({
         cell.getContext(),
       );
     }
-    if (formattedValue === null && !isRowGrouped) {
-      return <span className={styles.nullValue}>null</span>;
+    if (value === undefined && diff?.kind === "removed") {
+      // The older result doesn't have this column
+      return null;
     }
-    return formattedValue;
+    const content = formattedValue ?? (
+      <span className={styles.nullValue}>null</span>
+    );
+    return isChanged ? (
+      <>
+        <s className={styles.oldValue}>{formatCell(oldValue, type) ?? "null"}</s>
+        {" → "}
+        {content}
+      </>
+    ) : (
+      content
+    );
   };
 
   return (
@@ -202,20 +152,20 @@ const DataCellFunc = ({
         className={`${styles.virtualCell} ${
           isSelected ? styles.selectedCell : ""
         } ${isAnchor ? styles.anchorCell : ""} ${
-          isDifferent ? styles.differentCell : ""
-        } ${isAmbiguousKey ? styles.ambiguousKeyCell : ""} ${
-          isUnmatched && comparisonSide === "base"
-            ? styles.removedCell
-            : isUnmatched
-              ? styles.addedCell
-              : ""
+          isChanged ? styles.changedCell : ""
+        } ${
+          diff && diff.kind !== "changed" ? styles[`${diff.kind}Cell`] : ""
         } ${styles.pinned} ${isGrouped ? styles.groupedCell : ""} ${
           isNumericType(type) ? styles.numeric : ""
         }`}
         data-column-index={
           typeof dataColumnIndex === "number" ? dataColumnIndex : undefined
         }
-        title={comparisonTitle}
+        title={
+          diff?.kind === "skipped"
+            ? "Not compared: the key of this row is NULL or not unique"
+            : `${isChanged ? `Was: ${oldValue ?? "NULL"}\nNow: ` : ""}${value ?? (isChanged ? "NULL" : "")}`
+        }
         style={{
           width: `calc(var(--col-${column.id}-size) * 1px)`,
         }}
@@ -254,8 +204,8 @@ const DataCell = React.memo(DataCellFunc, (prevProps, nextProps) => {
   return (
     prevProps.cell.id === nextProps.cell.id &&
     prevProps.cell.getValue() === nextProps.cell.getValue() &&
-    prevProps.comparisonResult === nextProps.comparisonResult &&
-    prevProps.comparisonSide === nextProps.comparisonSide
+    prevProps.cell.row.original === nextProps.cell.row.original &&
+    prevProps.diff === nextProps.diff
   );
 });
 

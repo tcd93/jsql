@@ -1,0 +1,211 @@
+.menuContainer {
+  position: relative;
+}
+
+.popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 1001;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 4px;
+  color: var(--vscode-menu-foreground);
+  background: var(--vscode-menu-background);
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border));
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+}
+
+.popupTitle {
+  padding: 4px 8px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.menu {
+  right: 0;
+  width: 320px;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 2px;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled),
+.menuItem:focus-visible {
+  color: var(--vscode-menu-selectionForeground);
+  background: var(--vscode-menu-selectionBackground);
+  outline: none;
+}
+
+.menuItem:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.menuItemTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.menuItemInfo {
+  margin-left: auto;
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 36px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  background: var(--vscode-editorWidget-background, var(--vscode-menu-background));
+  border-bottom: 1px solid var(--vscode-panel-border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.baseTitle {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keyButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.keyButton:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.keyNames {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keyPicker {
+  left: 0;
+  min-width: 200px;
+}
+
+.keyOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.keyOption:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.keyOption input {
+  flex: none;
+  width: auto;
+  height: auto;
+  margin: 0;
+  accent-color: var(--vscode-focusBorder);
+}
+
+.count {
+  padding: 2px 8px;
+  border-radius: 3px;
+}
+
+/* The colors of the cells, see DataCell.module.css */
+.changed {
+  background: rgba(245, 190, 0, 0.3);
+}
+
+.added {
+  background: rgba(0, 160, 90, 0.22);
+}
+
+.removed {
+  background: rgba(210, 20, 20, 0.28);
+}
+
+.skipped {
+  background: rgba(230, 130, 0, 0.28);
+}
+
+.info {
+  color: var(--vscode-descriptionForeground);
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.position {
+  min-width: 48px;
+  text-align: center;
+}
+
+.views {
+  display: flex;
+  margin: 0 4px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.views button {
+  height: 22px;
+  padding: 0 10px;
+  color: inherit;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.views button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.views button[aria-pressed="true"] {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.keyButton:focus-visible,
+.views button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}

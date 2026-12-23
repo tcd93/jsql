@@ -8,6 +8,11 @@ interface UseTableBehaviorReturn {
   // Scroll-related
   scrollParentRef: React.RefObject<HTMLDivElement | null>;
   virtuosoRef: React.RefObject<TableVirtuosoHandle | null>;
+  scrollToCell: (
+    rowIndex: number,
+    columnId?: string,
+    align?: "center"
+  ) => void;
 }
 
 export const useTableBehavior = (
@@ -52,11 +57,12 @@ export const useTableBehavior = (
 
   // Function to scroll the focused cell into view
   const scrollToCell = useCallback(
-    (rowIndex: number, columnId?: string) => {
+    (rowIndex: number, columnId?: string, align?: "center") => {
       // Handle vertical scrolling
       if (virtuosoRef.current) {
         virtuosoRef.current.scrollIntoView({
           index: rowIndex,
+          align,
         });
       }
 
@@ -191,5 +197,6 @@ export const useTableBehavior = (
     // Scroll-related
     scrollParentRef,
     virtuosoRef,
+    scrollToCell,
   };
 };

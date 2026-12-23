@@ -4,6 +4,7 @@ import { Tab, Tabs, TabList, TabPanel } from "react-tabs";
 import { useGlobalContextMenuStore } from "../../../store/globalContextMenuStore";
 import { useSmartDrillStore } from "../../../store/smartDrillStore";
 import { useTabStore } from "../../../store/tabStore";
+import { formatTime } from "../../../utils/formatUtils";
 import { getVSCodeAPI } from "../../../utils/vscode";
 import QueryTab from "./QueryTab";
 import styles from "./QueryTabList.module.css";
@@ -19,10 +20,6 @@ const QueryTabList: React.FC = () => {
 
   const tabLength = useTabStore((state) => state.tabs.length);
   const activeTabId = useTabStore((state) => state.activeTabId);
-  const selectedBaseTabId = useTabStore((state) => state.selectedBaseTabId);
-  const selectedComparisonTabId = useTabStore(
-    (state) => state.selectedComparisonTabId
-  );
   const closeTab = useTabStore((state) => state.closeTab);
   const setActiveTab = useTabStore((state) => state.setActiveTab);
 
@@ -135,19 +132,11 @@ const QueryTabList: React.FC = () => {
                   }
                 }}
                 name={tab.query}
-                title={tab.id}
+                title={tab.query}
               >
-                <span
-                  title={tab.query}
-                  className={`${styles.tabTitle} ${
-                    selectedBaseTabId === tab.id
-                      ? styles.baseTab
-                      : selectedComparisonTabId === tab.id
-                      ? styles.comparisonTab
-                      : ""
-                  }`}
-                >
-                  {tab.title}
+                <span className={styles.tabTitle}>{tab.title}</span>
+                <span className={styles.tabTime}>
+                  {formatTime(tab.timestamp)}
                 </span>
                 <button
                   onClick={(e) => handleTabClose(e, tab.id)}

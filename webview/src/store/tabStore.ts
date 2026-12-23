@@ -58,12 +58,20 @@ export interface TabData {
   expandedState: ExpandedState;
 }
 
+export interface Comparison {
+  /** The older result */
+  baseTabId: string;
+  /** The newer result, whose tab shows the comparison */
+  tabId: string;
+  /** Empty until the user picks one, if none looks like a key */
+  keyColumns: string[];
+  view: "differences" | "all";
+}
+
 interface TabState {
   tabs: TabData[];
   activeTabId: string | null;
-  selectedBaseTabId: string | null;
-  selectedComparisonTabId: string | null;
-  selectedComparisonKeyColumns: string[];
+  comparison: Comparison | null;
   addTab: (query: string, queryId: string, tabId: string) => void;
   getTab: (id: string) => TabData | undefined;
   getTabsByQueryId: (queryId: string) => TabData[];
@@ -78,58 +86,33 @@ interface TabState {
   closeTabsToLeft: (id: string) => void;
   closeAllTabs: () => void;
   getActiveTab: () => TabData | null;
-  setBaseTab: (id: string) => void;
+  startComparison: (
+    baseTabId: string,
+    tabId: string,
+    keyColumns: string[],
+  ) => void;
+  updateComparison: (
+    changes: Partial<Pick<Comparison, "keyColumns" | "view">>,
+  ) => void;
   clearComparison: () => void;
-  compareWithSelectedTab: (id: string, keyColumnNames: string[]) => void;
 }
 
-const comparisonStateAfterTabChanges = (
-  state: Pick<
-    TabState,
-    | "selectedBaseTabId"
-    | "selectedComparisonTabId"
-    | "selectedComparisonKeyColumns"
-  >,
+/** A comparison ends when one of its tabs closes */
+const keepComparison = (
+  comparison: Comparison | null,
   tabs: TabData[],
-): Partial<
-  Pick<
-    TabState,
-    | "selectedBaseTabId"
-    | "selectedComparisonTabId"
-    | "selectedComparisonKeyColumns"
-  >
-> => {
-  if (
-    state.selectedBaseTabId &&
-    !tabs.some((tab) => tab.id === state.selectedBaseTabId)
-  ) {
-    return {
-      selectedBaseTabId: null,
-      selectedComparisonTabId: null,
-      selectedComparisonKeyColumns: [],
-    };
-  }
-
-  if (
-    state.selectedComparisonTabId &&
-    !tabs.some((tab) => tab.id === state.selectedComparisonTabId)
-  ) {
-    return {
-      selectedComparisonTabId: null,
-      selectedComparisonKeyColumns: [],
-    };
-  }
-
-  return {};
-};
+): Comparison | null =>
+  comparison &&
+  [comparison.baseTabId, comparison.tabId].every((id) =>
+    tabs.some((tab) => tab.id === id),
+  )
+    ? comparison
+    : null;
 
 export const useTabStore = create<TabState>((set, get) => ({
   tabs: [],
   activeTabId: null,
-  selectedBaseTabId: null,
-  selectedComparisonTabId: null,
-  selectedComparisonKeyColumns: [],
-  comparisonMode: false,
+  comparison: null,
 
   addTab: (query: string, queryId: string, tabId: string): void => {
     if (get().tabs.find((tab) => tab.id === tabId)) {
@@ -137,9 +120,11 @@ export const useTabStore = create<TabState>((set, get) => ({
       return;
     }
 
+    // One query can return several results
+    const resultNumber = get().getTabsByQueryId(queryId).length + 1;
     const newTab: TabData = {
       id: tabId,
-      title: generateQueryTitle(query),
+      title: `${generateQueryTitle(query)}${resultNumber > 1 ? ` (${resultNumber})` : ""}`,
       query,
       queryId,
       schema: [],
@@ -196,7 +181,7 @@ export const useTabStore = create<TabState>((set, get) => ({
       return {
         tabs: newTabs,
         activeTabId: newActiveTabId,
-        ...comparisonStateAfterTabChanges(state, newTabs),
+        comparison: keepComparison(state.comparison, newTabs),
       };
     });
 
@@ -236,7 +221,7 @@ export const useTabStore = create<TabState>((set, get) => ({
       return {
         tabs: [tabToKeep],
         activeTabId: id,
-        ...comparisonStateAfterTabChanges(state, [tabToKeep]),
+        comparison: keepComparison(state.comparison, [tabToKeep]),
       };
     });
     currentTabs
@@ -264,7 +249,7 @@ export const useTabStore = create<TabState>((set, get) => ({
       return {
         tabs: newTabs,
         activeTabId: newActiveTabId,
-        ...comparisonStateAfterTabChanges(state, newTabs),
+        comparison: keepComparison(state.comparison, newTabs),
       };
     });
     currentTabs
@@ -292,7 +277,7 @@ export const useTabStore = create<TabState>((set, get) => ({
       return {
         tabs: newTabs,
         activeTabId: newActiveTabId,
-        ...comparisonStateAfterTabChanges(state, newTabs),
+        comparison: keepComparison(state.comparison, newTabs),
       };
     });
     currentTabs
@@ -310,9 +295,7 @@ export const useTabStore = create<TabState>((set, get) => ({
     set({
       tabs: [],
       activeTabId: null,
-      selectedBaseTabId: null,
-      selectedComparisonTabId: null,
-      selectedComparisonKeyColumns: [],
+      comparison: null,
     });
   },
 
@@ -321,30 +304,21 @@ export const useTabStore = create<TabState>((set, get) => ({
     return tabs.find((tab) => tab.id === activeTabId) ?? null;
   },
 
-  setBaseTab: (id: string): void => {
-    set({
-      selectedBaseTabId: id,
-      selectedComparisonTabId: null,
-      selectedComparisonKeyColumns: [],
-    });
+  startComparison: (baseTabId, tabId, keyColumns): void => {
+    useSmartDrillStore.getState().clearSelection();
+    set({ comparison: { baseTabId, tabId, keyColumns, view: "differences" } });
+  },
+
+  updateComparison: (changes): void => {
+    // Other rows are displayed, so the selection would move to them
+    useSmartDrillStore.getState().clearSelection();
+    set(({ comparison }) => ({
+      comparison: comparison && { ...comparison, ...changes },
+    }));
   },
 
   clearComparison: (): void => {
-    set({
-      selectedBaseTabId: null,
-      selectedComparisonTabId: null,
-      selectedComparisonKeyColumns: [],
-    });
-  },
-
-  compareWithSelectedTab: (id: string, keyColumnNames: string[]): void => {
-    const { selectedBaseTabId } = get();
-    if (selectedBaseTabId && selectedBaseTabId !== id) {
-      set({
-        selectedComparisonTabId: id,
-        selectedComparisonKeyColumns: keyColumnNames,
-        activeTabId: id,
-      });
-    }
+    useSmartDrillStore.getState().clearSelection();
+    set({ comparison: null });
   },
 }));

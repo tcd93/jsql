@@ -3,7 +3,7 @@ import { Subscription, auditTime, merge } from "rxjs";
 import { useComparisonResultStore } from "../store/comparisonResultStore";
 import { getTabResultData, getTabResultRows } from "../store/tabResultDataStore";
 import { TabData, useTabStore } from "../store/tabStore";
-import { ComparisonAccumulator, mapColumns } from "../utils/comparisonUtils";
+import { mapColumns, RowComparison } from "../utils/comparisonUtils";
 
 interface ComparisonConfiguration {
   baseTab: TabData;
@@ -40,20 +40,17 @@ export const useComparisonSync = (): void => {
     const syncConfiguration = (): void => {
       const state = useTabStore.getState();
       const baseTab = state.tabs.find(
-        (tab) => tab.id === state.selectedBaseTabId,
+        (tab) => tab.id === state.comparison?.baseTabId,
       );
       const comparisonTab = state.tabs.find(
-        (tab) => tab.id === state.selectedComparisonTabId,
+        (tab) => tab.id === state.comparison?.tabId,
       );
       const nextConfiguration =
-        baseTab &&
-        comparisonTab &&
-        baseTab.id !== comparisonTab.id &&
-        state.selectedComparisonKeyColumns.length > 0
+        state.comparison && baseTab && comparisonTab
           ? {
               baseTab,
               comparisonTab,
-              keyColumnNames: [...state.selectedComparisonKeyColumns],
+              keyColumnNames: state.comparison.keyColumns,
             }
           : null;
 
@@ -65,42 +62,29 @@ export const useComparisonSync = (): void => {
       dataSubscription = undefined;
       configuration = nextConfiguration;
 
+      useComparisonResultStore.setState({ tabId: null, result: null });
       if (!nextConfiguration) {
-        useComparisonResultStore.setState({
-          baseTabId: null,
-          comparisonTabId: null,
-          result: null,
-        });
         return;
       }
 
       const { baseTab: base, comparisonTab: comparison, keyColumnNames } =
         nextConfiguration;
       const columnMappings = mapColumns(base.schema, comparison.schema);
-      const matchingKeys = new Set(
+      const sharedColumns = new Set(
         columnMappings.map((mapping) => mapping.columnName.toLowerCase()),
       );
-      if (keyColumnNames.some((key) => !matchingKeys.has(key.toLowerCase()))) {
-        useComparisonResultStore.setState({
-          baseTabId: base.id,
-          comparisonTabId: comparison.id,
-          result: null,
-        });
-        return;
-      }
-
       const baseData = getTabResultData(base.id);
       const comparisonData = getTabResultData(comparison.id);
-      if (!baseData || !comparisonData) {
-        useComparisonResultStore.setState({
-          baseTabId: base.id,
-          comparisonTabId: comparison.id,
-          result: null,
-        });
+      if (
+        keyColumnNames.length === 0 ||
+        keyColumnNames.some((key) => !sharedColumns.has(key.toLowerCase())) ||
+        !baseData ||
+        !comparisonData
+      ) {
         return;
       }
 
-      const accumulator = new ComparisonAccumulator(
+      const rowComparison = new RowComparison(
         getTabResultRows(base.id),
         getTabResultRows(comparison.id),
         columnMappings,
@@ -108,13 +92,12 @@ export const useComparisonSync = (): void => {
       );
       const publishResult = (): void => {
         useComparisonResultStore.setState({
-          baseTabId: base.id,
-          comparisonTabId: comparison.id,
-          result: accumulator.getSnapshot(),
+          tabId: comparison.id,
+          result: rowComparison.getResult(),
         });
       };
       const updateResult = (): void => {
-        if (accumulator.update()) {
+        if (rowComparison.update()) {
           publishResult();
         }
       };
@@ -135,11 +118,7 @@ export const useComparisonSync = (): void => {
     return (): void => {
       unsubscribe();
       dataSubscription?.unsubscribe();
-      useComparisonResultStore.setState({
-        baseTabId: null,
-        comparisonTabId: null,
-        result: null,
-      });
+      useComparisonResultStore.setState({ tabId: null, result: null });
     };
   }, []);
 };

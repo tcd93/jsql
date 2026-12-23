@@ -14,3 +14,20 @@ describe("closeTab", () => {
     expect(useTabStore.getState().activeTabId).toBe("b");
   });
 });
+
+describe("addTab", () => {
+  afterEach(() => useTabStore.getState().closeAllTabs());
+
+  it("numbers the results of one query", () => {
+    const { addTab } = useTabStore.getState();
+    addTab("SELECT * FROM t", "q", "a");
+    addTab("SELECT * FROM t", "q", "b");
+    addTab("SELECT * FROM t", "q2", "c");
+
+    expect(useTabStore.getState().tabs.map(({ title }) => title)).toEqual([
+      "t",
+      "t (2)",
+      "t",
+    ]);
+  });
+});

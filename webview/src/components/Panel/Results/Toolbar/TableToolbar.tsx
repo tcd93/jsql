@@ -5,8 +5,8 @@ import { startSmartDrill } from "../../../../services/SmartDrillService";
 import { useFooterStore } from "../../../../store/footerStore";
 import { useSchemaStore } from "../../../../store/schemaStore";
 import { useSmartDrillStore } from "../../../../store/smartDrillStore";
+import { CompareMenu } from "../Comparison/CompareMenu";
 import { GroupDropZone } from "../Table/GroupDropZone";
-import ComparisonControls from "./ComparisonControls";
 import ExportButton from "./ExportButton";
 import PinButton from "./PinButton";
 import { ResultStats } from "./ResultStats";
@@ -16,6 +16,7 @@ import buttonStyles from "./ToolbarButton.module.css";
 interface TableToolbarProps {
   searchText: string;
   setSearchText: (filter: string) => void;
+  matches: { shown: number; total: number } | null;
   className?: string;
   tabId: string;
   schema: SchemaField[];
@@ -24,6 +25,7 @@ interface TableToolbarProps {
 const TableToolbar: React.FC<TableToolbarProps> = ({
   searchText,
   setSearchText,
+  matches,
   tabId,
 }) => {
   // Smart Drill state
@@ -52,7 +54,7 @@ const TableToolbar: React.FC<TableToolbarProps> = ({
   return (
     <>
       <div className={styles.tableToolbar}>
-        <ResultStats tabId={tabId} />
+        <ResultStats tabId={tabId} matches={matches} />
 
         {/* Smart Drill Section */}
         {hasSelectedCells && (
@@ -102,7 +104,7 @@ const TableToolbar: React.FC<TableToolbarProps> = ({
           >
             ∑
           </button>
-          <ComparisonControls currentTabId={tabId} />
+          <CompareMenu tabId={tabId} />
           <input
             type="text"
             className={styles.searchInput}

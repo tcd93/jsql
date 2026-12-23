@@ -6,30 +6,22 @@ export interface ColumnMapping {
   columnName: string;
 }
 
+export interface RowDiff {
+  /** Skipped rows can't be matched, as their key is NULL or not unique */
+  kind: "changed" | "added" | "removed" | "skipped";
+  /** Position in its own result, from 1 */
+  rowNumber: number;
+  /** By column index, only for the values that changed */
+  oldValues?: Map<number, unknown>;
+}
+
 export interface ComparisonResult {
-  columnMappings: ColumnMapping[];
-  differences: Set<string>;
-  baseDifferences: Set<string>;
-  comparisonDifferenceDetails: Map<
-    string,
-    { baseValue: unknown; comparisonValue: unknown; columnName: string }
-  >;
-  baseDifferenceDetails: Map<
-    string,
-    { baseValue: unknown; comparisonValue: unknown; columnName: string }
-  >;
-  comparisonRowKeys: Map<number, string>;
-  baseRowKeys: Map<number, string>;
-  duplicateComparisonRows: Set<number>;
-  duplicateBaseRows: Set<number>;
-  ambiguousComparisonRows: Set<number>;
-  ambiguousBaseRows: Set<number>;
-  unmatchableComparisonRows: Set<number>;
-  unmatchableBaseRows: Set<number>;
-  unmatchedComparisonRows: Set<number>;
-  unmatchedBaseRows: number;
-  unmatchedBaseRowIndexes: Set<number>;
-  matchedRows: number;
+  /** Rows that are not in here are the same in both results */
+  diffs: Map<unknown[], RowDiff>;
+  /** The changed, added and removed rows, all with the columns of the new result */
+  differences: unknown[][];
+  counts: Record<RowDiff["kind"], number>;
+  changedCells: number;
 }
 
 /**
@@ -75,310 +67,211 @@ function uniqueColumnIndexes(schema: SchemaField[]): Map<string, number> {
   return indexes;
 }
 
-interface KeyComparisonState {
-  duplicateComparisonRows: Set<number>;
-  duplicateBaseRows: Set<number>;
-  ambiguousComparisonRows: Set<number>;
-  ambiguousBaseRows: Set<number>;
-  unmatchedComparisonRows: Set<number>;
-  unmatchedBaseRows: Set<number>;
-  differences: Set<string>;
-  baseDifferences: Set<string>;
-  comparisonDifferenceDetails: Map<
-    string,
-    { baseValue: unknown; comparisonValue: unknown; columnName: string }
-  >;
-  baseDifferenceDetails: Map<
-    string,
-    { baseValue: unknown; comparisonValue: unknown; columnName: string }
-  >;
-  matchedRows: number;
+/** Rows of both results with the same key */
+interface KeyGroup {
+  baseIndexes: number[];
+  comparisonIndexes: number[];
+  /** Rows of this group that are in `diffs` */
+  diffRows: unknown[][];
 }
 
+const DIFFERENCE_ORDER = ["changed", "added", "removed"];
+
 /**
- * Maintains key indexes and updates comparison output only for keys whose rows
- * have arrived since the previous update.
+ * Matches the rows of two results by key. While rows stream in, `update` only looks again at the
+ * keys that got new rows.
  */
-export class ComparisonAccumulator {
-  readonly result: ComparisonResult;
+export class RowComparison {
   private readonly keyMappings: ColumnMapping[];
-  private readonly baseRowsByKey = new Map<string, number[]>();
-  private readonly comparisonRowsByKey = new Map<string, number[]>();
-  private readonly keyResults = new Map<string, KeyComparisonState>();
-  private indexedBaseRowCount: number;
-  private indexedComparisonRowCount: number;
+  private readonly groups = new Map<string, KeyGroup>();
+  private readonly diffs: ComparisonResult["diffs"] = new Map();
+  private readonly counts = { changed: 0, added: 0, removed: 0, skipped: 0 };
+  private changedCells = 0;
+  private baseRowCount = 0;
+  private comparisonRowCount = 0;
 
   constructor(
     private readonly baseRows: unknown[][],
     private readonly comparisonRows: unknown[][],
-    columnMappings: ColumnMapping[],
+    private readonly columnMappings: ColumnMapping[],
     keyColumnNames: string[],
   ) {
     const keyNames = new Set(keyColumnNames.map((name) => name.toLowerCase()));
     this.keyMappings = columnMappings.filter((mapping) =>
       keyNames.has(mapping.columnName.toLowerCase()),
     );
-    this.result = {
-      columnMappings,
-      differences: new Set(),
-      baseDifferences: new Set(),
-      comparisonDifferenceDetails: new Map(),
-      baseDifferenceDetails: new Map(),
-      comparisonRowKeys: new Map(),
-      baseRowKeys: new Map(),
-      duplicateComparisonRows: new Set(),
-      duplicateBaseRows: new Set(),
-      ambiguousComparisonRows: new Set(),
-      ambiguousBaseRows: new Set(),
-      unmatchableComparisonRows: new Set(),
-      unmatchableBaseRows: new Set(),
-      unmatchedComparisonRows: new Set(),
-      unmatchedBaseRows: 0,
-      unmatchedBaseRowIndexes: new Set(),
-      matchedRows: 0,
+    this.update();
+  }
+
+  getResult(): ComparisonResult {
+    const differences = [...this.diffs]
+      .filter(([, { kind }]) => kind !== "skipped")
+      .sort(
+        ([, a], [, b]) =>
+          DIFFERENCE_ORDER.indexOf(a.kind) - DIFFERENCE_ORDER.indexOf(b.kind) ||
+          a.rowNumber - b.rowNumber,
+      )
+      .map(([row]) => row);
+    return {
+      diffs: this.diffs,
+      differences,
+      counts: { ...this.counts },
+      changedCells: this.changedCells,
     };
-
-    this.indexedBaseRowCount = this.indexRows(
-      this.baseRows,
-      "base",
-      0,
-    );
-    this.indexedComparisonRowCount = this.indexRows(
-      this.comparisonRows,
-      "comparison",
-      0,
-    );
-    new Set([
-      ...this.baseRowsByKey.keys(),
-      ...this.comparisonRowsByKey.keys(),
-    ]).forEach((key) => this.rebuildKeyResult(key));
-    this.result.unmatchedBaseRows = this.result.unmatchedBaseRowIndexes.size;
   }
 
-  getSnapshot(): ComparisonResult {
-    return { ...this.result };
-  }
-
+  /** @returns whether there were new rows */
   update(): boolean {
-    const affectedKeys = new Set<string>();
-    const previousRowCount =
-      this.indexedBaseRowCount + this.indexedComparisonRowCount;
-    this.indexedBaseRowCount = this.indexRows(
-      this.baseRows,
-      "base",
-      this.indexedBaseRowCount,
-      affectedKeys,
-    );
-    this.indexedComparisonRowCount = this.indexRows(
-      this.comparisonRows,
-      "comparison",
-      this.indexedComparisonRowCount,
-      affectedKeys,
-    );
-
-    const hasNewRows =
-      previousRowCount !==
-      this.indexedBaseRowCount + this.indexedComparisonRowCount;
-    if (!hasNewRows) {
-      return false;
+    const affected = new Set<KeyGroup>();
+    const previousCount = this.baseRowCount + this.comparisonRowCount;
+    for (; this.baseRowCount < this.baseRows.length; this.baseRowCount++) {
+      this.addToGroup("baseIndex", this.baseRowCount, affected);
     }
-
-    affectedKeys.forEach((key) => this.rebuildKeyResult(key));
-    this.result.unmatchedBaseRows = this.result.unmatchedBaseRowIndexes.size;
-    return true;
+    for (
+      ;
+      this.comparisonRowCount < this.comparisonRows.length;
+      this.comparisonRowCount++
+    ) {
+      this.addToGroup("comparisonIndex", this.comparisonRowCount, affected);
+    }
+    affected.forEach((group) => this.compareGroup(group));
+    return previousCount !== this.baseRowCount + this.comparisonRowCount;
   }
 
-  private indexRows(
-    rows: unknown[][],
-    side: "base" | "comparison",
-    startIndex: number,
-    affectedKeys = new Set<string>(),
-  ): number {
-    const rowKeys =
-      side === "base"
-        ? this.result.baseRowKeys
-        : this.result.comparisonRowKeys;
-    const rowsByKey =
-      side === "base" ? this.baseRowsByKey : this.comparisonRowsByKey;
-
-    for (let rowIndex = startIndex; rowIndex < rows.length; rowIndex++) {
-      const row = rows[rowIndex];
-      const values = this.keyMappings.map((mapping) =>
-        row[mapping[side === "base" ? "baseIndex" : "comparisonIndex"]],
-      );
-      rowKeys.set(
-        rowIndex,
-        this.keyMappings
-          .map((mapping, index) => {
-            const value = values[index];
-            return `${mapping.columnName}=${
-              value === null || value === undefined ? "NULL" : String(value)
-            }`;
-          })
-          .join(", "),
-      );
-
-      if (
-        values.length === 0 ||
-        values.some((value) => value === null || value === undefined)
-      ) {
-        if (side === "base") {
-          this.result.unmatchableBaseRows.add(rowIndex);
-          this.result.ambiguousBaseRows.add(rowIndex);
-        } else {
-          this.result.unmatchableComparisonRows.add(rowIndex);
-          this.result.ambiguousComparisonRows.add(rowIndex);
-        }
-        continue;
-      }
-
-      const key = JSON.stringify(values.map((value) => String(value)));
-      const indexes = rowsByKey.get(key);
-      if (indexes) {
-        indexes.push(rowIndex);
-      } else {
-        rowsByKey.set(key, [rowIndex]);
-      }
-      affectedKeys.add(key);
+  private addToGroup(
+    side: "baseIndex" | "comparisonIndex",
+    rowIndex: number,
+    affected: Set<KeyGroup>,
+  ): void {
+    const row = (side === "baseIndex" ? this.baseRows : this.comparisonRows)[
+      rowIndex
+    ];
+    const values = this.keyMappings.map((mapping) => row[mapping[side]]);
+    if (values.some((value) => value === null || value === undefined)) {
+      this.addDiff(row, { kind: "skipped", rowNumber: rowIndex + 1 });
+      return;
     }
 
-    return rows.length;
+    const key = JSON.stringify(values.map(String));
+    let group = this.groups.get(key);
+    if (!group) {
+      group = { baseIndexes: [], comparisonIndexes: [], diffRows: [] };
+      this.groups.set(key, group);
+    }
+    group[side === "baseIndex" ? "baseIndexes" : "comparisonIndexes"].push(
+      rowIndex,
+    );
+    affected.add(group);
   }
 
-  private rebuildKeyResult(key: string): void {
-    const previous = this.keyResults.get(key);
-    if (previous) {
-      this.removeKeyResult(previous);
-    }
-
-    const baseIndexes = this.baseRowsByKey.get(key) ?? [];
-    const comparisonIndexes = this.comparisonRowsByKey.get(key) ?? [];
-    const next: KeyComparisonState = {
-      duplicateComparisonRows: new Set(),
-      duplicateBaseRows: new Set(),
-      ambiguousComparisonRows: new Set(),
-      ambiguousBaseRows: new Set(),
-      unmatchedComparisonRows: new Set(),
-      unmatchedBaseRows: new Set(),
-      differences: new Set(),
-      baseDifferences: new Set(),
-      comparisonDifferenceDetails: new Map(),
-      baseDifferenceDetails: new Map(),
-      matchedRows: 0,
+  private compareGroup(group: KeyGroup): void {
+    const { baseIndexes, comparisonIndexes } = group;
+    group.diffRows.forEach((row) => this.removeDiff(row));
+    group.diffRows = [];
+    const add = (row: unknown[], diff: RowDiff): void => {
+      group.diffRows.push(row);
+      this.addDiff(row, diff);
     };
 
     if (baseIndexes.length > 1 || comparisonIndexes.length > 1) {
-      if (baseIndexes.length > 1) {
-        baseIndexes.forEach((index) => next.duplicateBaseRows.add(index));
-      }
-      baseIndexes.forEach((index) => next.ambiguousBaseRows.add(index));
-      if (comparisonIndexes.length > 1) {
-        comparisonIndexes.forEach((index) =>
-          next.duplicateComparisonRows.add(index),
-        );
-      }
-      comparisonIndexes.forEach((index) =>
-        next.ambiguousComparisonRows.add(index),
+      baseIndexes.forEach((index) =>
+        add(this.baseRows[index], { kind: "skipped", rowNumber: index + 1 }),
       );
-    } else if (baseIndexes.length === 0) {
       comparisonIndexes.forEach((index) =>
-        next.unmatchedComparisonRows.add(index),
+        add(this.comparisonRows[index], {
+          kind: "skipped",
+          rowNumber: index + 1,
+        }),
       );
-    } else if (comparisonIndexes.length === 0) {
-      baseIndexes.forEach((index) => next.unmatchedBaseRows.add(index));
-    } else {
-      next.matchedRows = 1;
-      const baseRow = this.baseRows[baseIndexes[0]];
-      const comparisonRow = this.comparisonRows[comparisonIndexes[0]];
-      this.result.columnMappings.forEach((mapping) => {
-        const baseValue = baseRow[mapping.baseIndex];
-        const comparisonValue = comparisonRow[mapping.comparisonIndex];
-        if (!valuesEqual(baseValue, comparisonValue)) {
-          const comparisonCellKey = `${comparisonIndexes[0]},${mapping.comparisonIndex}`;
-          const baseCellKey = `${baseIndexes[0]},${mapping.baseIndex}`;
-          const detail = {
-            baseValue,
-            comparisonValue,
-            columnName: mapping.columnName,
-          };
-          next.differences.add(comparisonCellKey);
-          next.baseDifferences.add(baseCellKey);
-          next.comparisonDifferenceDetails.set(comparisonCellKey, detail);
-          next.baseDifferenceDetails.set(baseCellKey, detail);
-        }
-      });
+      return;
     }
 
-    this.addKeyResult(next);
-    this.keyResults.set(key, next);
+    const [baseIndex] = baseIndexes;
+    const [comparisonIndex] = comparisonIndexes;
+    const baseRow = this.baseRows[baseIndex];
+    const comparisonRow = this.comparisonRows[comparisonIndex];
+    if (!baseRow) {
+      add(comparisonRow, { kind: "added", rowNumber: comparisonIndex + 1 });
+    } else if (!comparisonRow) {
+      const row: unknown[] = [];
+      this.columnMappings.forEach((mapping) => {
+        row[mapping.comparisonIndex] = baseRow[mapping.baseIndex];
+      });
+      add(row, { kind: "removed", rowNumber: baseIndex + 1 });
+    } else {
+      const oldValues = new Map(
+        this.columnMappings
+          .filter(
+            (mapping) =>
+              !valuesEqual(
+                baseRow[mapping.baseIndex],
+                comparisonRow[mapping.comparisonIndex],
+              ),
+          )
+          .map((mapping) => [
+            mapping.comparisonIndex,
+            baseRow[mapping.baseIndex],
+          ]),
+      );
+      if (oldValues.size > 0) {
+        add(comparisonRow, {
+          kind: "changed",
+          rowNumber: comparisonIndex + 1,
+          oldValues,
+        });
+      }
+    }
   }
 
-  private addKeyResult(state: KeyComparisonState): void {
-    this.mergeSet(this.result.duplicateComparisonRows, state.duplicateComparisonRows);
-    this.mergeSet(this.result.duplicateBaseRows, state.duplicateBaseRows);
-    this.mergeSet(this.result.ambiguousComparisonRows, state.ambiguousComparisonRows);
-    this.mergeSet(this.result.ambiguousBaseRows, state.ambiguousBaseRows);
-    this.mergeSet(this.result.unmatchedComparisonRows, state.unmatchedComparisonRows);
-    this.mergeSet(this.result.unmatchedBaseRowIndexes, state.unmatchedBaseRows);
-    this.mergeSet(this.result.differences, state.differences);
-    this.mergeSet(this.result.baseDifferences, state.baseDifferences);
-    this.mergeMap(
-      this.result.comparisonDifferenceDetails,
-      state.comparisonDifferenceDetails,
-    );
-    this.mergeMap(this.result.baseDifferenceDetails, state.baseDifferenceDetails);
-    this.result.matchedRows += state.matchedRows;
+  private addDiff(row: unknown[], diff: RowDiff): void {
+    this.diffs.set(row, diff);
+    this.counts[diff.kind]++;
+    this.changedCells += diff.oldValues?.size ?? 0;
   }
 
-  private removeKeyResult(state: KeyComparisonState): void {
-    this.removeSet(this.result.duplicateComparisonRows, state.duplicateComparisonRows);
-    this.removeSet(this.result.duplicateBaseRows, state.duplicateBaseRows);
-    this.removeSet(this.result.ambiguousComparisonRows, state.ambiguousComparisonRows);
-    this.removeSet(this.result.ambiguousBaseRows, state.ambiguousBaseRows);
-    this.removeSet(this.result.unmatchedComparisonRows, state.unmatchedComparisonRows);
-    this.removeSet(this.result.unmatchedBaseRowIndexes, state.unmatchedBaseRows);
-    this.removeSet(this.result.differences, state.differences);
-    this.removeSet(this.result.baseDifferences, state.baseDifferences);
-    this.removeMap(
-      this.result.comparisonDifferenceDetails,
-      state.comparisonDifferenceDetails,
-    );
-    this.removeMap(this.result.baseDifferenceDetails, state.baseDifferenceDetails);
-    this.result.matchedRows -= state.matchedRows;
-  }
-
-  private mergeSet<T>(target: Set<T>, source: Set<T>): void {
-    source.forEach((value) => target.add(value));
-  }
-
-  private removeSet<T>(target: Set<T>, source: Set<T>): void {
-    source.forEach((value) => target.delete(value));
-  }
-
-  private mergeMap<K, V>(target: Map<K, V>, source: Map<K, V>): void {
-    source.forEach((value, key) => target.set(key, value));
-  }
-
-  private removeMap<K, V>(target: Map<K, V>, source: Map<K, V>): void {
-    source.forEach((_value, key) => target.delete(key));
+  private removeDiff(row: unknown[]): void {
+    const diff = this.diffs.get(row);
+    if (diff) {
+      this.diffs.delete(row);
+      this.counts[diff.kind]--;
+      this.changedCells -= diff.oldValues?.size ?? 0;
+    }
   }
 }
 
-/**
- * Matches rows by selected shared keys and compares all shared columns.
- */
-export function compareTabData(
-  baseData: unknown[][],
-  comparisonData: unknown[][],
-  columnMappings: ColumnMapping[],
-  keyColumnNames: string[],
-): ComparisonResult {
-  return new ComparisonAccumulator(
-    baseData,
-    comparisonData,
-    columnMappings,
-    keyColumnNames,
-  ).getSnapshot();
+/** Columns that both results have, likely keys first */
+export function getKeyCandidates(
+  baseSchema: SchemaField[],
+  comparisonSchema: SchemaField[],
+): { name: string; isLikelyKey: boolean }[] {
+  return mapColumns(baseSchema, comparisonSchema)
+    .map(({ columnName }) => ({
+      name: columnName,
+      priority: keyNamePriority(columnName),
+    }))
+    .sort(
+      (a, b) => a.priority - b.priority || a.name.localeCompare(b.name),
+    )
+    .map(({ name, priority }) => ({
+      name,
+      isLikelyKey: priority < Number.MAX_SAFE_INTEGER,
+    }));
+}
+
+function keyNamePriority(name: string): number {
+  const normalizedName = name.trim().toLowerCase();
+  const knownNames = ["_id", "id", "_key", "key", "_pk", "pk"];
+  const knownNameIndex = knownNames.indexOf(normalizedName);
+  if (knownNameIndex !== -1) {
+    return knownNameIndex;
+  }
+  if (normalizedName.endsWith("_id")) {
+    return knownNames.length;
+  }
+  if (/_(key|pk)$/.test(normalizedName)) {
+    return knownNames.length + 1;
+  }
+  return Number.MAX_SAFE_INTEGER;
 }
 
 function valuesEqual(value1: unknown, value2: unknown): boolean {

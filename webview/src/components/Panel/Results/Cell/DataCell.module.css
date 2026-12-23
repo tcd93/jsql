@@ -8,22 +8,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.selectedCell {
-  background: var(--vscode-list-activeSelectionBackground) !important;
-  color: var(--vscode-list-activeSelectionForeground) !important;
-}
-
 .anchorCell {
   outline: 2px solid var(--vscode-focusBorder);
   outline-offset: -2px;
 }
 
-.differentCell {
+.changedCell {
   background-color: rgba(245, 190, 0, 0.3) !important;
   border: 1px solid rgba(245, 190, 0, 0.35);
 }
 
-.differentCell:hover {
+.changedCell:hover {
   background-color: rgba(245, 190, 0, 0.42) !important;
 }
 
@@ -35,11 +30,11 @@
   background-color: rgba(210, 20, 20, 0.4) !important;
 }
 
-.virtualCell.ambiguousKeyCell:hover {
+.virtualCell.skippedCell:hover {
   background-color: rgba(230, 130, 0, 0.4) !important;
 }
 
-.ambiguousKeyCell {
+.skippedCell {
   background-color: rgba(230, 130, 0, 0.28) !important;
 }
 
@@ -82,4 +77,19 @@
 .nullValue {
   color: var(--vscode-editorGutter-commentRangeForeground);
   font-style: italic;
+}
+
+.oldValue {
+  color: var(--vscode-descriptionForeground);
+}
+
+/* After the colors of a comparison, and as specific as their hover, to win over them */
+.virtualCell.selectedCell.selectedCell {
+  background-color: var(--vscode-list-activeSelectionBackground) !important;
+  color: var(--vscode-list-activeSelectionForeground) !important;
+}
+
+.selectedCell .oldValue {
+  color: inherit;
+  opacity: 0.7;
 }

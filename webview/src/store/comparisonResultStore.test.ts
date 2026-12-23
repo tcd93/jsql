@@ -35,8 +35,7 @@ describe("comparisonResultStore", () => {
     ];
     tabStore.updateTab(baseTabId, { schema });
     tabStore.updateTab(comparisonTabId, { schema });
-    tabStore.setBaseTab(baseTabId);
-    tabStore.compareWithSelectedTab(comparisonTabId, ["id"]);
+    tabStore.startComparison(baseTabId, comparisonTabId, ["id"]);
     appendTabResultData(baseTabId, [
       [1, "same"],
       [2, "base"],
@@ -58,8 +57,7 @@ describe("comparisonResultStore", () => {
     });
 
     const initialResult = useComparisonResultStore.getState().result;
-    expect(initialResult?.matchedRows).toBe(2);
-    expect(initialResult?.differences.size).toBe(1);
+    expect(initialResult?.differences).toEqual([[2, "old"]]);
 
     appendTabResultData(baseTabId, [[3, "new base"]]);
     appendTabResultData(comparisonTabId, [[3, "new comparison"]]);
@@ -67,7 +65,17 @@ describe("comparisonResultStore", () => {
 
     const updatedResult = useComparisonResultStore.getState().result;
     expect(updatedResult).not.toBe(initialResult);
-    expect(updatedResult?.matchedRows).toBe(3);
-    expect(updatedResult?.differences).toEqual(new Set(["1,1", "2,1"]));
+    expect(updatedResult?.differences).toEqual([
+      [2, "old"],
+      [3, "new comparison"],
+    ]);
+
+    // Switching the view must not compare again
+    tabStore.updateComparison({ view: "all" });
+    expect(useComparisonResultStore.getState().result).toBe(updatedResult);
+
+    tabStore.closeTab(baseTabId);
+    expect(useTabStore.getState().comparison).toBeNull();
+    expect(useComparisonResultStore.getState().result).toBeNull();
   });
 });

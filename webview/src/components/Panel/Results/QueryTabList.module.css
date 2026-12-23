@@ -31,7 +31,7 @@
   position: relative;
   flex: 0 1 auto;
   min-width: 60px;
-  max-width: 200px;
+  max-width: 240px;
   border-radius: 4px 4px 0 0;
   transition: all 0.2s ease;
   gap: 8px;
@@ -55,22 +55,22 @@
 }
 
 .tabTitle {
-  flex: 1;
+  flex: 1 1 auto;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 13px;
   line-height: 1.2;
+}
 
-  &.baseTab {
-    color: #00bcd4;
-    font-weight: 600;
-  }
-
-  &.comparisonTab {
-    color: #ff9800;
-    font-weight: 600;
-  }
+/* Gives way to the title when there are many tabs */
+.tabTime {
+  flex: 0 1000 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
 }
 
 .closeButton {

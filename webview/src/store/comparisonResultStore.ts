@@ -2,13 +2,12 @@ import { create } from "zustand";
 import { ComparisonResult } from "../utils/comparisonUtils";
 
 interface ComparisonResultState {
-  baseTabId: string | null;
-  comparisonTabId: string | null;
+  /** The tab that shows the comparison */
+  tabId: string | null;
   result: ComparisonResult | null;
 }
 
 export const useComparisonResultStore = create<ComparisonResultState>(() => ({
-  baseTabId: null,
-  comparisonTabId: null,
+  tabId: null,
   result: null,
 }));

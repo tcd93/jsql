@@ -2,6 +2,41 @@
  * Helper utilities for SQL parsing
  */
 
+import { tokenize } from "./parser/tokenizer";
+
+/** The first table a SELECT reads from */
+function findTableName(query: string): string | undefined {
+  const tokens = tokenize(query);
+  const start = tokens[0]?.text;
+  if (start !== "SELECT" && start !== "WITH") {
+    return;
+  }
+
+  let depth = 0;
+  for (const [index, { text }] of tokens.entries()) {
+    depth += text === "(" ? 1 : text === ")" ? -1 : 0;
+    // A subquery in the column list comes before the main FROM; a CTE has the real table
+    if (text !== "FROM" || (depth > 0 && start === "SELECT")) {
+      continue;
+    }
+    let name = index + 1;
+    while (tokens[name]?.text === "(") {
+      name++;
+    }
+    if (tokens[name]?.text === "SELECT") {
+      return findTableName(query.slice(tokens[name].start));
+    }
+    while (tokens[name + 1]?.text === ".") {
+      name += 2;
+    }
+    const token = tokens[name];
+    return token && token.type !== "symbol"
+      ? query.slice(token.start, token.end).replace(/^[["]|[\]"]$/g, "")
+      : undefined;
+  }
+  return;
+}
+
 /**
  * Generates a meaningful title for a query based on its content
  */
@@ -9,6 +44,11 @@ export function generateQueryTitle(query: string): string {
   const trimmed = query.trim();
   if (!trimmed) {
     return "Empty Query";
+  }
+
+  const tableName = findTableName(trimmed);
+  if (tableName) {
+    return tableName;
   }
 
   // Remove comments and extra whitespace

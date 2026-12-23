@@ -7,6 +7,10 @@ import TableToolbar from "./Toolbar/TableToolbar";
 
 const QueryTab = ({ tabId }: { tabId: string }): React.JSX.Element => {
   const [searchText, setSearchText] = useState("");
+  const [matches, setMatches] = useState<{
+    shown: number;
+    total: number;
+  } | null>(null);
   const error = useTabStore((state) => state.getTab(tabId)?.error);
   const isCancelled = useTabStore((state) => state.getTab(tabId)?.isCancelled);
   const isLoading = useTabStore((state) => state.getTab(tabId)?.isLoading);
@@ -26,6 +30,7 @@ const QueryTab = ({ tabId }: { tabId: string }): React.JSX.Element => {
             <TableToolbar
               searchText={searchText}
               setSearchText={setSearchText}
+              matches={matches}
               tabId={tabId}
               schema={schema}
             />
@@ -33,6 +38,7 @@ const QueryTab = ({ tabId }: { tabId: string }): React.JSX.Element => {
           <ResultsTable
             searchText={searchText}
             tabId={tabId}
+            onSearched={setMatches}
           />
         </>
       )}
