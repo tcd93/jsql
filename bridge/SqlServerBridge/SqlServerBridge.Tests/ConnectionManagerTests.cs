@@ -6,7 +6,7 @@ namespace SqlServerBridge.Tests;
 public class ConnectionManagerTests
 {
     [Fact]
-    public void BuildConnectionString_WithActiveDirectoryInteractive_EnablesMars()
+    public void BuildConnectionString_WithActiveDirectoryInteractive_AppliesOptions()
     {
         var parameters = new CreateConnectionParams
         {
@@ -36,7 +36,7 @@ public class ConnectionManagerTests
         Assert.Equal("jsql", builder.InitialCatalog);
         Assert.True(builder.Encrypt);
         Assert.False(builder.Pooling);
-        Assert.True(builder.MultipleActiveResultSets);
+        Assert.False(builder.MultipleActiveResultSets);
         Assert.Empty(builder.UserID);
         Assert.Empty(builder.Password);
     }
@@ -87,7 +87,7 @@ public class ConnectionManagerTests
     }
 
     [Fact]
-    public void BuildConnectionString_WithSqlAuthentication_EnablesMars()
+    public void BuildConnectionString_WithSqlAuthentication_AppliesOptions()
     {
         var parameters = new CreateConnectionParams
         {
@@ -101,13 +101,13 @@ public class ConnectionManagerTests
         var result = ConnectionManager.BuildConnectionString(parameters);
         var builder = new SqlConnectionStringBuilder(result);
 
-        Assert.True(builder.MultipleActiveResultSets);
+        Assert.False(builder.MultipleActiveResultSets);
         Assert.Equal("app-user", builder.UserID);
         Assert.Equal("secret", builder.Password);
     }
 
     [Fact]
-    public void BuildConnectionString_WithoutConnectionString_EnablesMars()
+    public void BuildConnectionString_WithoutConnectionString_AppliesOptions()
     {
         var parameters = new CreateConnectionParams
         {
@@ -119,7 +119,7 @@ public class ConnectionManagerTests
         var result = ConnectionManager.BuildConnectionString(parameters);
         var builder = new SqlConnectionStringBuilder(result);
 
-        Assert.True(builder.MultipleActiveResultSets);
+        Assert.False(builder.MultipleActiveResultSets);
         Assert.Equal("sql.example.com", builder.DataSource);
         Assert.Equal(
             SqlAuthenticationMethod.ActiveDirectoryInteractive,
@@ -140,6 +140,16 @@ public class ConnectionManagerTests
 
         Assert.Equal(SqlConnectionEncryptOption.Parse(expected), builder.Encrypt);
         Assert.False(builder.TrustServerCertificate);
+    }
+
+    [Fact]
+    public void BuildConnectionString_WithMars_EnablesIt()
+    {
+        var parameters = new CreateConnectionParams { Host = "sql.example.com", MultipleActiveResultSets = true };
+
+        var builder = new SqlConnectionStringBuilder(ConnectionManager.BuildConnectionString(parameters));
+
+        Assert.True(builder.MultipleActiveResultSets);
     }
 
     [Fact]

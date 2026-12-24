@@ -90,6 +90,12 @@ public class ExecuteStreamingQueryHandler(IQueryExecutor queryExecutor) : IReque
                 Data = new StreamingInfo { Message = "Query cancelled" }
             },
             SqlException sqlEx => CreateSqlErrorPayload(sqlEx, queryId),
+            ConnectionBusyException => new ExecuteStreamingQueryPayload
+            {
+                Event = StreamingEvent.Error,
+                QueryId = queryId,
+                Data = new StreamingError { Error = ex.Message }
+            },
             _ => new ExecuteStreamingQueryPayload
             {
                 Event = StreamingEvent.Error,

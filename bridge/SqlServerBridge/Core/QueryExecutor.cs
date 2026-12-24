@@ -121,9 +121,31 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
         }
     }
 
+    private async Task<SqlDataReader> OpenReader(SqlCommand command, CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            try
+            {
+                return await command.ExecuteReaderAsync(cancellationToken);
+            }
+            // The only reason on an open connection: it still has a reader of another query
+            catch (InvalidOperationException ex) when (command.Connection.State == System.Data.ConnectionState.Open &&
+                !new SqlConnectionStringBuilder(command.Connection.ConnectionString).MultipleActiveResultSets)
+            {
+                // A cancelled query needs a moment to stop
+                if (!cancellationTokens.Values.Any(source => source.IsCancellationRequested))
+                {
+                    throw new ConnectionBusyException(ex);
+                }
+                await Task.Delay(50, cancellationToken);
+            }
+        }
+    }
+
     private async Task<ExecuteQueryPayload> ExecuteQuery(SqlCommand command)
     {
-        using var reader = await command.ExecuteReaderAsync();
+        using var reader = await OpenReader(command);
         var schema = ExtractSchema(reader);
         var rows = new List<List<object?>>();
 
@@ -169,7 +191,7 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
 
         try
         {
-            using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            using var reader = await OpenReader(command, cancellationToken);
             var totalRows = 0;
             var batchNumber = -1;
             var affectedRows = new List<int>();
@@ -254,6 +276,9 @@ public class QueryExecutor(IConnectionManager connectionManager) : IQueryExecuto
             {
                 yield return infoMessage;
             }
+
+            // The next query can start as soon as this one is reported as complete
+            await reader.DisposeAsync();
 
             yield return new ExecuteStreamingQueryPayload
             {

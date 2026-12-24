@@ -60,6 +60,10 @@ JSQL suggests tables and columns, but it is not a full language server. For comp
 Choose the one to use when a connection doesn't say with `jSql.azureSqlAuthentication`.
 </details>
 
+## Run queries at the same time
+
+By default, a file runs one query at a time on SQL Server. Turn on `jSql.multipleActiveResultSets` to run several at once. Large results from remote servers, such as Azure, then load much slower.
+
 ## Connections without the MSSQL extension
 
 Choose **Create new connection...** in the connection picker. For SQL Server and Azure SQL, you can sign in with a SQL login or your Windows account. For Microsoft Entra, connect through the MSSQL extension.

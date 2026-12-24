@@ -43,6 +43,9 @@ public class CreateConnectionParams : BridgeCommandParams
     [JsonPropertyName("trustServerCertificate")]
     public bool? TrustServerCertificate { get; set; }
 
+    [JsonPropertyName("multipleActiveResultSets")]
+    public bool MultipleActiveResultSets { get; set; }
+
     [JsonPropertyName("applicationName")]
     public string? ApplicationName { get; set; }
 

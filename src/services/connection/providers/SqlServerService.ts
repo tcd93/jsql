@@ -177,6 +177,23 @@ export class SqlServerService extends ConnectionService {
     return password;
   }
 
+  private allowsMultipleQueries(): boolean {
+    return vscode.workspace
+      .getConfiguration("jSql")
+      .get("multipleActiveResultSets", false);
+  }
+
+  /**
+   * shortcut: after the setting changes, the previous connection stays open until VS Code closes,
+   * close it here if servers run out of connections
+   */
+  protected getConnectionName(
+    ...args: Parameters<ConnectionService["getConnectionName"]>
+  ): string {
+    const name = super.getConnectionName(...args);
+    return this.allowsMultipleQueries() ? `${name}-mars` : name;
+  }
+
   /**
    * Servers without a certificate of their own, such as most local ones, can't be verified
    */
@@ -234,6 +251,7 @@ export class SqlServerService extends ConnectionService {
           connectionName,
           ...profile,
           password,
+          multipleActiveResultSets: this.allowsMultipleQueries(),
           ...(accessToken ? { accessToken } : {}),
         });
       let response = await connect();

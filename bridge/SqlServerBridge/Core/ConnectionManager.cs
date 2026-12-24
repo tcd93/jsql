@@ -210,9 +210,9 @@ public class ConnectionManager : IConnectionManager, IDisposable
         {
             builder.ApplicationIntent = applicationIntent;
         }
-        // Enable MARS (Multiple Active Result Sets) to allow concurrent queries on the same connection
-        // Without this, SQL Server throws "There is already an open DataReader" when multiple queries run simultaneously
-        builder.MultipleActiveResultSets = true;
+        // Allows several queries at once, but the server then waits for a confirmation after every few packets,
+        // which is slow over a network
+        builder.MultipleActiveResultSets = parameters.MultipleActiveResultSets;
 
         return builder.ConnectionString;
     }

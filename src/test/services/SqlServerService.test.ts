@@ -12,11 +12,17 @@ const mocks = vi.hoisted(() => ({
   showInputBox: vi.fn(),
   showWarningMessage: vi.fn(),
   saveTrust: vi.fn(),
+  settings: {},
 }));
 
 vi.mock("vscode", () => ({
   Disposable: class {},
   authentication: {},
+  workspace: {
+    getConfiguration: () => ({
+      get: (name: string, fallback: unknown) => mocks.settings[name] ?? fallback,
+    }),
+  },
   window: {
     showInputBox: mocks.showInputBox,
     showWarningMessage: mocks.showWarningMessage,
@@ -101,6 +107,29 @@ describe("SqlServerService password prompt", () => {
     });
 
     expect(mocks.showInputBox).not.toHaveBeenCalled();
+  });
+});
+
+describe("SqlServerService multiple queries", () => {
+  it("opens another connection when the setting changes", async () => {
+    vi.resetAllMocks();
+    mocks.sendRequest.mockResolvedValue({ $type: "createConnection" });
+    const service = new SqlServerService();
+    const own = { ...profile, password: "own" };
+    await service.createConnectionPool(own);
+    mocks.settings = { multipleActiveResultSets: true };
+    await service.createConnectionPool(own);
+    mocks.settings = {};
+
+    expect(
+      mocks.sendRequest.mock.calls.map(([, params]) => [
+        params.connectionName,
+        params.multipleActiveResultSets,
+      ]),
+    ).toEqual([
+      ["server", false],
+      ["server-mars", true],
+    ]);
   });
 });
 

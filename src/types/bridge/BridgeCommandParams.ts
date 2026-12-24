@@ -8,6 +8,8 @@ export interface CreateConnectionParams extends Omit<
   connectionName: string;
   /** Ephemeral Microsoft Entra token; never stored with a connection profile. */
   accessToken?: string;
+  /** Allows several queries at once on the connection */
+  multipleActiveResultSets?: boolean;
 }
 
 /** Parameters for executing a query */
