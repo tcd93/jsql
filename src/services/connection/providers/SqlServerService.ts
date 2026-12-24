@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { getVscodeSqlAccessToken } from "../../../auth/VscodeSqlAuthentication";
 import {
   ConnectionProfile,
+  ReturnPayload,
   SqlServerConnectionProfile,
   SyncQueryResult,
   StreamingCallbacks,
@@ -10,7 +11,12 @@ import {
   StreamingCompleteResult,
   StreamingMessage,
 } from "../../../types";
-import { getContext, getService, OutputService } from "../../index";
+import {
+  ConnectionProfileService,
+  getContext,
+  getService,
+  OutputService,
+} from "../../index";
 import { SqlServerBridgeClient } from "../bridge/SqlServerBridgeClient";
 import { ConnectionService } from "../index";
 
@@ -171,6 +177,34 @@ export class SqlServerService extends ConnectionService {
     return password;
   }
 
+  /**
+   * Servers without a certificate of their own, such as most local ones, can't be verified
+   */
+  private async askToTrustServer(
+    profile: SqlServerConnectionProfile,
+  ): Promise<boolean> {
+    // Strict encryption always verifies the certificate
+    if (profile.trustServerCertificate || profile.encrypt === "Strict") {
+      return false;
+    }
+    const trust = "Trust This Server";
+    const answer = await vscode.window.showWarningMessage(
+      `JSQL can't verify the certificate of "${profile.host}".`,
+      {
+        modal: true,
+        detail:
+          "This is normal for a local or test server. Otherwise, someone could be pretending to be this server to get your password and data.",
+      },
+      trust,
+    );
+    if (answer !== trust) {
+      return false;
+    }
+    profile.trustServerCertificate = true;
+    await getService(ConnectionProfileService).saveTrust(profile);
+    return true;
+  }
+
   async createConnectionPool(
     profile: SqlServerConnectionProfile,
     context?: vscode.TextDocument,
@@ -195,12 +229,20 @@ export class SqlServerService extends ConnectionService {
         );
         accessToken = credentials.accessToken;
       }
-      const response = await this.bridgeClient.sendRequest("createConnection", {
-        connectionName,
-        ...profile,
-        password,
-        ...(accessToken ? { accessToken } : {}),
-      });
+      const connect = (): Promise<ReturnPayload | null> =>
+        this.bridgeClient.sendRequest("createConnection", {
+          connectionName,
+          ...profile,
+          password,
+          ...(accessToken ? { accessToken } : {}),
+        });
+      let response = await connect();
+      if (
+        response?.error?.code === "UNTRUSTED_CERTIFICATE" &&
+        (await this.askToTrustServer(profile))
+      ) {
+        response = await connect();
+      }
       if (!response) {
         throw new Error("No response from bridge");
       }

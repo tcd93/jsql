@@ -17,6 +17,9 @@ export type ConnectionProfile =
   | PostgreSqlConnectionProfile
   | NoneConnectionProfile;
 
+/** `Optional` only encrypts when the server requires it, `Strict` needs SQL Server 2022 or later */
+export type EncryptOption = "Mandatory" | "Optional" | "Strict";
+
 interface _ConnectionProfile {
   provider: DatabaseProvider;
   name: string;
@@ -39,7 +42,8 @@ export interface SqlServerConnectionProfile extends _ConnectionProfile {
   // SQL Server specific connection options
   connectTimeout?: number;
   commandTimeout?: number;
-  encrypt?: boolean;
+  /** Default: `Mandatory` */
+  encrypt?: EncryptOption;
   trustServerCertificate?: boolean;
   pooling?: boolean;
   minPoolSize?: number;

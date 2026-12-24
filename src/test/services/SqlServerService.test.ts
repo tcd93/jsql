@@ -10,16 +10,22 @@ import {
 const mocks = vi.hoisted(() => ({
   sendRequest: vi.fn(),
   showInputBox: vi.fn(),
+  showWarningMessage: vi.fn(),
+  saveTrust: vi.fn(),
 }));
 
 vi.mock("vscode", () => ({
   Disposable: class {},
   authentication: {},
-  window: { showInputBox: mocks.showInputBox },
+  window: {
+    showInputBox: mocks.showInputBox,
+    showWarningMessage: mocks.showWarningMessage,
+  },
 }));
 vi.mock("../../services/index", () => ({
   getContext: () => ({ extensionPath: "" }),
-  getService: () => ({}),
+  getService: () => ({ saveTrust: mocks.saveTrust }),
+  ConnectionProfileService: undefined,
   OutputService: class {},
 }));
 vi.mock("../../services/connection/index", () => ({
@@ -95,6 +101,46 @@ describe("SqlServerService password prompt", () => {
     });
 
     expect(mocks.showInputBox).not.toHaveBeenCalled();
+  });
+});
+
+describe("SqlServerService certificate", () => {
+  const own = { ...profile, password: "own" };
+  const untrusted = {
+    $type: "createConnection",
+    error: { code: "UNTRUSTED_CERTIFICATE", message: "not trusted" },
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.sendRequest.mockImplementation(async (_, params) =>
+      params.trustServerCertificate ? { $type: "createConnection" } : untrusted,
+    );
+  });
+
+  it("connects without verifying only after the user trusts the server", async () => {
+    mocks.showWarningMessage.mockResolvedValue("Trust This Server");
+    const trusted = { ...own };
+    await new SqlServerService().createConnectionPool(trusted);
+
+    expect(trusted.trustServerCertificate).toBe(true);
+    expect(mocks.saveTrust).toHaveBeenCalledExactlyOnceWith(trusted);
+  });
+
+  it("does not connect when the user declines", async () => {
+    await expect(
+      new SqlServerService().createConnectionPool({ ...own }),
+    ).rejects.toThrow("not trusted");
+    expect(mocks.sendRequest).toHaveBeenCalledOnce();
+    expect(mocks.saveTrust).not.toHaveBeenCalled();
+  });
+
+  it("does not offer it for strict encryption, which always verifies", async () => {
+    await expect(
+      new SqlServerService().createConnectionPool({ ...own, encrypt: "Strict" }),
+    ).rejects.toThrow("not trusted");
+    expect(mocks.showWarningMessage).not.toHaveBeenCalled();
   });
 });
 

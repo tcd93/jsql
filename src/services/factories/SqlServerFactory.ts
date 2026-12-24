@@ -59,7 +59,6 @@ export class SqlServerFactory extends AbstractDatabaseFactory {
       sqlProfile.connectTimeout ?? "",
       sqlProfile.commandTimeout ?? "",
       sqlProfile.encrypt ?? "",
-      sqlProfile.trustServerCertificate ?? "",
       sqlProfile.applicationIntent ?? "",
       sqlProfile.clientId ?? "",
     ];

@@ -8,6 +8,8 @@ type Listener<T> = (value: T) => void;
 const state = vi.hoisted(() => ({
   connectionId: undefined as string | undefined,
   consent: true,
+  options: "",
+  savedEncrypt: undefined as string | undefined,
   editor: { document: { languageId: "sql" } },
   mssqlChanged: [] as (() => Promise<void>)[],
   editorChanged: [] as ((editor: unknown) => void)[],
@@ -36,7 +38,7 @@ vi.mock("vscode", () => {
     authenticationProviderId: "mssql-shared-connections",
     getActiveEditorConnectionId: async () => state.connectionId,
     getConnectionString: async () =>
-      "Data Source=server;Initial Catalog=db;User ID=sa",
+      `Data Source=server;Initial Catalog=db;User ID=sa${state.options}`,
     onDidChangeActiveEditorConnection: subscribe(state.mssqlChanged),
   };
   return {
@@ -78,7 +80,7 @@ vi.mock("vscode", () => {
       getConfiguration: () => ({
         get: (key: string, fallback: unknown) =>
           key === "connections"
-            ? [{ id: "a" }]
+            ? [{ id: "a", encrypt: state.savedEncrypt }]
             : fallback,
       }),
     },
@@ -99,6 +101,8 @@ describe("MssqlExtensionService", () => {
     vi.clearAllMocks();
     state.connectionId = undefined;
     state.consent = true;
+    state.options = "";
+    state.savedEncrypt = undefined;
     state.mssqlChanged.length = 0;
     state.editorChanged.length = 0;
     state.cancelled.length = 0;
@@ -114,6 +118,20 @@ describe("MssqlExtensionService", () => {
     };
 
     expect((await service.showConnectionPopup())?.host).toBe("server");
+  });
+
+  it.each([
+    [";Encrypt=True", undefined, "Mandatory"],
+    [";Encrypt=Strict", undefined, "Strict"],
+    [";Encrypt=False", "Mandatory", "Optional"],
+    ["", "Strict", "Strict"],
+    ["", undefined, undefined],
+  ])("reads encryption from %j and the saved %s", async (options, saved, expected) => {
+    state.options = options;
+    state.savedEncrypt = saved;
+    state.onConnect = () => mssqlReports("a");
+
+    expect((await service.showConnectionPopup())?.encrypt).toBe(expected);
   });
 
   it.each([

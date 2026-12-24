@@ -211,6 +211,19 @@ export class ConnectionWizard extends vscode.Disposable {
     }
     const port = parseInt(portInput, 10);
 
+    // Database
+    const database = await vscode.window.showInputBox({
+      prompt:
+        provider === DatabaseProvider.SqlServer
+          ? "Enter the database. Required for Azure SQL, where it can't be changed later. Leave empty for master"
+          : "Enter the database. Leave empty to use the one named like the user",
+      placeHolder: "database",
+    });
+
+    if (database === undefined) {
+      return undefined;
+    }
+
     // Username (optional for some providers)
     const username = await vscode.window.showInputBox({
       prompt: "Enter username (optional for integrated authentication)",
@@ -231,8 +244,9 @@ export class ConnectionWizard extends vscode.Disposable {
       name: name.trim(),
       host: host.trim(),
       port,
+      database: database.trim() || undefined,
       username: username?.trim() ?? undefined,
-      password: password?.trim() ?? undefined,
+      password,
     };
   }
 
@@ -367,7 +381,7 @@ export class ConnectionWizard extends vscode.Disposable {
       }
 
       // Create the connection entry
-      const connectionEntry: Record<string, string | number> = {
+      const connectionEntry: Record<string, string | number | boolean> = {
         name: profile.name,
         host: profile.host,
         port: profile.port,
@@ -376,8 +390,18 @@ export class ConnectionWizard extends vscode.Disposable {
       if (profile.username) {
         connectionEntry.username = profile.username;
       }
-      if (profile.password) {
-        connectionEntry.password = profile.password;
+      if (profile.database) {
+        connectionEntry.database = profile.database;
+      }
+      // Set if the user trusted the server in the connection test
+      if (
+        profile.provider === DatabaseProvider.SqlServer &&
+        profile.trustServerCertificate
+      ) {
+        connectionEntry.trustServerCertificate = true;
+      }
+      if (profile.password !== undefined) {
+        await this.profileService.savePassword(profile, profile.password);
       }
 
       // Check if a connection with the same name already exists

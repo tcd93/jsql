@@ -156,8 +156,10 @@ public class ConnectionManager : IConnectionManager, IDisposable
             InitialCatalog = parameters.Database ?? "master",
             ConnectTimeout = parameters.ConnectTimeout ?? BridgeConstants.DefaultConnectTimeout,
             CommandTimeout = parameters.CommandTimeout ?? BridgeConstants.DefaultCommandTimeout,
-            Encrypt = parameters.Encrypt ?? false,
-            TrustServerCertificate = parameters.TrustServerCertificate ?? true,
+            Encrypt = parameters.Encrypt is null
+                ? SqlConnectionEncryptOption.Mandatory
+                : SqlConnectionEncryptOption.Parse(parameters.Encrypt),
+            TrustServerCertificate = parameters.TrustServerCertificate ?? false,
             ApplicationName = parameters.ApplicationName ?? BridgeConstants.DefaultApplicationName
         };
 

@@ -12,7 +12,7 @@ export class LocalDbHelper {
       database,
       authentication: "Integrated Security",
       trustServerCertificate: true,
-      encrypt: false,
+      encrypt: "Optional",
     };
   }
 }

@@ -412,7 +412,7 @@ public class BridgeIntegrationTests : IClassFixture<LocalDbFixture>, IDisposable
             Host = @"(localdb)\MSSQLLocalDB",
             Database = database,
             Authentication = AuthenticationMethods.IntegratedSecurity,
-            Encrypt = false,
+            Encrypt = "Optional",
             TrustServerCertificate = true
         };
 }

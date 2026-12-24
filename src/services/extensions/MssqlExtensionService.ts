@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { getService } from "..";
 import { DatabaseProvider, SqlServerConnectionProfile } from "../../types";
+import { parseEncryptOption } from "../../utils/encryptOption";
 import { OutputService } from "../OutputService";
 
 /**
@@ -305,11 +306,7 @@ export class MssqlExtensionService extends vscode.Disposable {
         profile.applicationIntent ?? extraInfo.applicationIntent,
       connectTimeout: profile.connectTimeout ?? extraInfo.connectTimeout,
       commandTimeout: profile.commandTimeout ?? extraInfo.commandTimeout,
-      encrypt:
-        profile.encrypt ??
-        (typeof extraInfo.encrypt === "string"
-          ? this.parseBoolean(extraInfo.encrypt)
-          : extraInfo.encrypt),
+      encrypt: profile.encrypt ?? parseEncryptOption(extraInfo.encrypt),
       trustServerCertificate:
         profile.trustServerCertificate ?? extraInfo.trustServerCertificate,
     };
@@ -453,10 +450,10 @@ export class MssqlExtensionService extends vscode.Disposable {
     const commandTimeout = commandTimeoutParam
       ? parseInt(commandTimeoutParam, 10)
       : undefined;
-    const encrypt = this.parseBoolean(params.get("encrypt"));
-    const trustServerCertificate = this.parseBoolean(
-      params.get("trust server certificate"),
-    );
+    const encrypt = parseEncryptOption(params.get("encrypt"));
+    const trustServerCertificate = params.has("trust server certificate")
+      ? this.parseBoolean(params.get("trust server certificate"))
+      : undefined;
     const pooling = params.has("pooling")
       ? this.parseBoolean(params.get("pooling"))
       : true;

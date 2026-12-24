@@ -146,8 +146,29 @@ export class StatusBarService extends vscode.Disposable {
       return undefined;
     }
 
-    // Return selected existing connection
-    return selected.connection;
+    return selected.connection && this.withPassword(selected.connection);
+  }
+
+  /**
+   * The password is only known where it was entered, not where the settings were copied or synced to
+   */
+  private async withPassword(
+    connection: ConnectionProfile
+  ): Promise<ConnectionProfile | undefined> {
+    if (!connection.username || connection.password !== undefined) {
+      return connection;
+    }
+    const password = await vscode.window.showInputBox({
+      title: `JSQL: Password for ${connection.username} on ${connection.host}`,
+      prompt: "Saved in VS Code's secret storage",
+      password: true,
+      ignoreFocusOut: true,
+    });
+    if (password === undefined) {
+      return undefined;
+    }
+    await this.profileService.savePassword(connection, password);
+    return { ...connection, password };
   }
 
   public displayConnectionStatus(

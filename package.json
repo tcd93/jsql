@@ -2,7 +2,7 @@
   "name": "jsql-extension",
   "displayName": "JSQL Editor",
   "description": "Advanced SQL editor with SQL Server integration",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "publisher": "jiiyung",
   "repository": {
     "type": "git",
@@ -201,13 +201,28 @@
                     "type": "string",
                     "description": "Username for authentication"
                   },
-                  "password": {
+                  "database": {
                     "type": "string",
-                    "description": "Password for authentication"
+                    "description": "Database to connect to. Required for Azure SQL, where it can't be changed later"
+                  },
+                  "encrypt": {
+                    "type": "string",
+                    "enum": [
+                      "Mandatory",
+                      "Optional",
+                      "Strict"
+                    ],
+                    "default": "Mandatory",
+                    "description": "SQL Server only. Optional only encrypts when the server requires it. Strict needs SQL Server 2022 or later"
+                  },
+                  "trustServerCertificate": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "SQL Server only. Connect even if the certificate of the server can't be verified, such as for a local server"
                   },
                   "serverSPN": {
                     "type": "string",
-                    "description": "Windows SPN for Kerberos authentication"
+                    "description": "SQL Server only. Windows SPN for Kerberos authentication"
                   }
                 },
                 "required": [

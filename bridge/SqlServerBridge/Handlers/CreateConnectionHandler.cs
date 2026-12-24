@@ -1,5 +1,5 @@
-using System.Runtime.CompilerServices;
-using System.Text.Json;
+using System.Security.Authentication;
+using Microsoft.Data.SqlClient;
 
 namespace SqlServerBridge.Handlers;
 
@@ -24,12 +24,19 @@ public class CreateConnectionHandler(IConnectionManager connectionManager) : IRe
             response = new CreateConnectionPayload
             {
                 Success = false,
-                Error = BridgeError.FromCode(BridgeErrorCode.CREATE_CONNECTION_ERROR, ex.Message)
+                Error = BridgeError.FromCode(GetErrorCode(ex), ex.Message)
             };
         }
 
         if (response != null)
             yield return response;
     }
+
+    private static BridgeErrorCode GetErrorCode(Exception exception) =>
+        // Windows reports a certificate that is untrusted, expired or for another host by number
+        exception is SqlException { Number: -2146893019 or -2146893016 or -2146893022 }
+            or SqlException { InnerException: AuthenticationException }
+            ? BridgeErrorCode.UNTRUSTED_CERTIFICATE
+            : BridgeErrorCode.CREATE_CONNECTION_ERROR;
 }
 

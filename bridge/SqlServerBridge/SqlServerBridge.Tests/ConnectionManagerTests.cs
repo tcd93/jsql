@@ -16,7 +16,7 @@ public class ConnectionManagerTests
             Port = 1433,
             ConnectTimeout = 30,
             CommandTimeout = 30,
-            Encrypt = true,
+            Encrypt = "Mandatory",
             TrustServerCertificate = true,
             ApplicationName = "vscode-mssql",
             ApplicationIntent = "ReadWrite"
@@ -125,6 +125,21 @@ public class ConnectionManagerTests
             SqlAuthenticationMethod.ActiveDirectoryInteractive,
             builder.Authentication
         );
+    }
+
+    [Theory]
+    [InlineData(null, "Mandatory")]
+    [InlineData("Mandatory", "Mandatory")]
+    [InlineData("Optional", "Optional")]
+    [InlineData("Strict", "Strict")]
+    public void BuildConnectionString_AppliesEncryption(string? encrypt, string expected)
+    {
+        var parameters = new CreateConnectionParams { Host = "sql.example.com", Encrypt = encrypt };
+
+        var builder = new SqlConnectionStringBuilder(ConnectionManager.BuildConnectionString(parameters));
+
+        Assert.Equal(SqlConnectionEncryptOption.Parse(expected), builder.Encrypt);
+        Assert.False(builder.TrustServerCertificate);
     }
 
     [Fact]

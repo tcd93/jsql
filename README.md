@@ -60,6 +60,10 @@ JSQL suggests tables and columns, but it is not a full language server. For comp
 Choose the one to use when a connection doesn't say with `jSql.azureSqlAuthentication`.
 </details>
 
+## Connections without the MSSQL extension
+
+Choose **Create new connection...** in the connection picker. For SQL Server and Azure SQL, you can sign in with a SQL login or your Windows account. For Microsoft Entra, connect through the MSSQL extension.
+
 ## Saved results
 
 > **Results are saved to your disk without encryption.** If you work with sensitive data, turn this off with `jSql.saveResults.enabled`.

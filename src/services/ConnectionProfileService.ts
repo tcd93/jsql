@@ -5,13 +5,16 @@ import {
   DatabaseProvider,
   ConnectionStatus,
 } from "../types";
+import { parseEncryptOption } from "../utils/encryptOption";
 import { ConnectionService } from "./connection";
 import { MssqlExtensionService } from "./extensions";
 import { MessageService } from "./MessageService";
-import { getService } from ".";
+import { OutputService } from "./OutputService";
+import { getContext, getService } from ".";
+
+type SavedConnection = Record<string, unknown>;
 
 export class ConnectionProfileService extends vscode.Disposable {
-  private connections: ConnectionProfile[] = [];
   private readonly connectionMap: Map<
     vscode.TextDocument,
     ConnectionProfile & {
@@ -54,29 +57,15 @@ export class ConnectionProfileService extends vscode.Disposable {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.disposables.length = 0;
     this.connectionMap.clear();
-    this.connections = [];
   }
 
   /**
    * Load our own extension's connection profiles from VS Code settings
    */
   public async loadProfiles(): Promise<ConnectionProfile[]> {
-    this.connections = [];
     try {
-      // Get connections from VS Code settings
-      const workspaceFolders = vscode.workspace.workspaceFolders;
-      let config: vscode.WorkspaceConfiguration;
-
-      if (workspaceFolders && workspaceFolders.length > 0) {
-        config = vscode.workspace.getConfiguration(
-          "jSql",
-          workspaceFolders[0].uri,
-        );
-      } else {
-        config = vscode.workspace.getConfiguration("jSql");
-      }
-
-      const providers = config.get("providers", {});
+      const providers = this.getConfig().get("providers", {});
+      const connections: ConnectionProfile[] = [];
 
       if (
         !providers ||
@@ -89,24 +78,86 @@ export class ConnectionProfileService extends vscode.Disposable {
 
       for (const [providerName, providerConfig] of Object.entries(providers)) {
         if (providerConfig && Array.isArray(providerConfig)) {
-          providerConfig.forEach((connection) => {
-            this.connections.push({
+          for (const connection of providerConfig) {
+            const profile = {
               name: connection.name ?? `${providerName} Connection`,
               provider: providerName as DatabaseProvider,
               host: connection.host,
               port: connection.port,
+              database: connection.database,
               username: connection.username,
-              password: connection.password,
-            });
-          });
+              serverSPN: connection.serverSPN,
+              encrypt: parseEncryptOption(connection.encrypt),
+              trustServerCertificate: connection.trustServerCertificate,
+            } as ConnectionProfile;
+            profile.password = await getContext().secrets.get(
+              this.getPasswordKey(profile),
+            );
+            connections.push(profile);
+          }
         }
       }
 
-      return this.connections;
+      return connections;
     } catch (error) {
       console.error("Error loading connections:", error);
       return [];
     }
+  }
+
+  public async savePassword(
+    connection: Pick<ConnectionProfile, "host" | "port" | "username"> & {
+      provider: string;
+    },
+    password: string,
+  ): Promise<void> {
+    await getContext().secrets.store(this.getPasswordKey(connection), password);
+  }
+
+  /** Remember in the settings that the certificate of a server doesn't have to be verified */
+  public async saveTrust(profile: ConnectionProfile): Promise<void> {
+    const config = this.getConfig();
+    const saved = config.inspect<Record<string, unknown>>("providers");
+    const scopes = [
+      [vscode.ConfigurationTarget.Global, saved?.globalValue],
+      [vscode.ConfigurationTarget.Workspace, saved?.workspaceValue],
+      [vscode.ConfigurationTarget.WorkspaceFolder, saved?.workspaceFolderValue],
+    ] as const;
+
+    for (const [target, value] of scopes) {
+      // A copy, because settings can't be changed in place
+      const providers = JSON.parse(JSON.stringify(value ?? {})) as Record<
+        string,
+        SavedConnection[] | undefined
+      >;
+      const connection = providers[profile.provider]?.find(
+        ({ name, host }) => name === profile.name && host === profile.host,
+      );
+      if (connection) {
+        connection.trustServerCertificate = true;
+        try {
+          await config.update("providers", providers, target);
+        } catch (error) {
+          getService(OutputService).showError(
+            `JSQL could not update your saved connections: ${error}`,
+          );
+        }
+      }
+    }
+  }
+
+  private getConfig(): vscode.WorkspaceConfiguration {
+    return vscode.workspace.getConfiguration(
+      "jSql",
+      vscode.workspace.workspaceFolders?.[0]?.uri,
+    );
+  }
+
+  private getPasswordKey(
+    connection: Parameters<typeof this.savePassword>[0],
+  ): string {
+    const { provider, host, port, username } = connection;
+    return `jSql.password:${JSON.stringify([provider, host, port, username])}`;
   }
 
   public async setActiveConnection(

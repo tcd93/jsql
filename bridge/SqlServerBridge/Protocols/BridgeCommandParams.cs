@@ -38,7 +38,7 @@ public class CreateConnectionParams : BridgeCommandParams
     public int? CommandTimeout { get; set; }
 
     [JsonPropertyName("encrypt")]
-    public bool? Encrypt { get; set; }
+    public string? Encrypt { get; set; }
 
     [JsonPropertyName("trustServerCertificate")]
     public bool? TrustServerCertificate { get; set; }
