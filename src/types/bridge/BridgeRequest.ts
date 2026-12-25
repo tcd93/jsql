@@ -1,6 +1,7 @@
 /** Bridge method types matching the C# Method enum */
 export enum BridgeMethod {
   CreateConnection = "createConnection",
+  GetTenant = "getTenant",
   ExecuteQuery = "executeQuery",
   ExecuteStreamingQuery = "executeStreamingQuery",
   CancelQuery = "cancelQuery",

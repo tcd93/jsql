@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(CreateConnectionPayload), "createConnection")]
+[JsonDerivedType(typeof(GetTenantPayload), "getTenant")]
 [JsonDerivedType(typeof(CloseConnectionPayload), "closeConnection")]
 [JsonDerivedType(typeof(CancelQueryPayload), "cancelQuery")]
 [JsonDerivedType(typeof(ExecuteQueryPayload), "executeQuery")]

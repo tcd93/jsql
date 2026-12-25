@@ -55,9 +55,6 @@ public class CreateConnectionParams : BridgeCommandParams
     [JsonPropertyName("accessToken")]
     public string? AccessToken { get; set; }
 
-    [JsonPropertyName("clientId")]
-    public string? ClientId { get; set; }
-
     [JsonPropertyName("serverSPN")]
     public string? ServerSPN { get; set; }
 }

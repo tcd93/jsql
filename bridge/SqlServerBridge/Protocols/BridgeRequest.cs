@@ -9,6 +9,9 @@ public enum Method
     [JsonPropertyName("createConnection")]
     CreateConnection,
 
+    [JsonPropertyName("getTenant")]
+    GetTenant,
+
     [JsonPropertyName("executeQuery")]
     ExecuteQuery,
 
@@ -53,7 +56,7 @@ public class BridgeRequestConverter : JsonConverter<BridgeRequest>
 
         BridgeCommandParams? @params = method switch
         {
-            Method.CreateConnection => JsonSerializer.Deserialize<CreateConnectionParams>(paramsElement.GetRawText(), options),
+            Method.CreateConnection or Method.GetTenant => JsonSerializer.Deserialize<CreateConnectionParams>(paramsElement.GetRawText(), options),
             Method.ExecuteQuery => JsonSerializer.Deserialize<ExecuteQueryParams>(paramsElement.GetRawText(), options),
             Method.ExecuteStreamingQuery => JsonSerializer.Deserialize<ExecuteStreamingQueryParams>(paramsElement.GetRawText(), options),
             Method.CancelQuery => JsonSerializer.Deserialize<CancelQueryParams>(paramsElement.GetRawText(), options),
@@ -77,6 +80,7 @@ public class BridgeRequestConverter : JsonConverter<BridgeRequest>
         var methodName = value.Method switch
         {
             Method.CreateConnection => "createConnection",
+            Method.GetTenant => "getTenant",
             Method.ExecuteQuery => "executeQuery",
             Method.ExecuteStreamingQuery => "executeStreamingQuery",
             Method.CancelQuery => "cancelQuery",

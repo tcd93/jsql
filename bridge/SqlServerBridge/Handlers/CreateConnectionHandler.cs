@@ -32,7 +32,7 @@ public class CreateConnectionHandler(IConnectionManager connectionManager) : IRe
             yield return response;
     }
 
-    private static BridgeErrorCode GetErrorCode(Exception exception) =>
+    internal static BridgeErrorCode GetErrorCode(Exception exception) =>
         // Windows reports a certificate that is untrusted, expired or for another host by number
         exception is SqlException { Number: -2146893019 or -2146893016 or -2146893022 }
             or SqlException { InnerException: AuthenticationException }

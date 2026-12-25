@@ -54,6 +54,7 @@ public class BridgeService : IDisposable
     {
         var router = new MessageRouter();
         router.RegisterHandler(Method.CreateConnection, new CreateConnectionHandler(connectionManager));
+        router.RegisterHandler(Method.GetTenant, new GetTenantHandler(connectionManager));
         router.RegisterHandler(Method.ExecuteQuery, new ExecuteQueryHandler(queryExecutor));
         router.RegisterHandler(Method.ExecuteStreamingQuery, new ExecuteStreamingQueryHandler(queryExecutor));
         router.RegisterHandler(Method.CancelQuery, new CancelQueryHandler(queryExecutor));

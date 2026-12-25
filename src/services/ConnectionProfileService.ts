@@ -4,6 +4,7 @@ import {
   ConnectionProfile,
   DatabaseProvider,
   ConnectionStatus,
+  SqlServerConnectionProfile,
 } from "../types";
 import { parseEncryptOption } from "../utils/encryptOption";
 import { ConnectionService } from "./connection";
@@ -116,8 +117,14 @@ export class ConnectionProfileService extends vscode.Disposable {
     await getContext().secrets.store(this.getPasswordKey(connection), password);
   }
 
-  /** Remember in the settings that the certificate of a server doesn't have to be verified */
-  public async saveTrust(profile: ConnectionProfile): Promise<void> {
+  /** Remember in the settings what was found out while connecting. Does nothing for a connection of MSSQL */
+  public async updateSaved(
+    profile: ConnectionProfile,
+    changes: Pick<
+      SqlServerConnectionProfile,
+      "trustServerCertificate" | "tenantId"
+    >,
+  ): Promise<void> {
     const config = this.getConfig();
     const saved = config.inspect<Record<string, unknown>>("providers");
     const scopes = [
@@ -136,7 +143,7 @@ export class ConnectionProfileService extends vscode.Disposable {
         ({ name, host }) => name === profile.name && host === profile.host,
       );
       if (connection) {
-        connection.trustServerCertificate = true;
+        Object.assign(connection, changes);
         try {
           await config.update("providers", providers, target);
         } catch (error) {

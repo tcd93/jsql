@@ -78,8 +78,10 @@ export class ConnectionWizard extends vscode.Disposable {
       if (shouldTest) {
         const testResult = await this.testConnection(profile);
         if (!testResult.success) {
+          const message = `Connection test failed: ${testResult.error}`;
+          this.outputService.writeToOutput(message, "WARNING");
           const retry = await vscode.window.showWarningMessage(
-            `Connection test failed: ${testResult.error}`,
+            message,
             "Save Anyway",
             "Retry",
             "Cancel"
@@ -88,10 +90,9 @@ export class ConnectionWizard extends vscode.Disposable {
           if (retry === "Retry") {
             // Recursive call to restart wizard
             return this.showWizard();
-          } else if (retry === "Cancel") {
+          } else if (retry !== "Save Anyway") {
             return undefined;
           }
-          // "Save Anyway" continues to step 4
         } else {
           this.outputService.showInfo("Connection test successful!");
         }
@@ -327,6 +328,8 @@ export class ConnectionWizard extends vscode.Disposable {
       {
         placeHolder: "Would you like to test the connection?",
         title: "New Connection - Step 3: Test Connection",
+        // Closing it means "No"
+        ignoreFocusOut: true,
       }
     );
 
@@ -461,6 +464,10 @@ export class ConnectionWizard extends vscode.Disposable {
       if (profile.provider === DatabaseProvider.SqlServer) {
         if (profile.authentication) {
           connectionEntry.authentication = profile.authentication;
+        }
+        // Set if the server named it in the connection test
+        if (profile.tenantId) {
+          connectionEntry.tenantId = profile.tenantId;
         }
         // Set if the user trusted the server in the connection test
         if (profile.trustServerCertificate) {

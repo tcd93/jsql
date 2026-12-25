@@ -82,6 +82,35 @@ public class ConnectionManager : IConnectionManager, IDisposable
         return connection;
     }
 
+    /// <summary>
+    /// The server names its Microsoft Entra tenant when it asks for a token, so start a login and stop there
+    /// </summary>
+    public async Task<string?> GetTenant(CreateConnectionParams parameters)
+    {
+        string? authority = null;
+        await using var connection = new SqlConnection(BuildConnectionString(parameters));
+        connection.AccessTokenCallback = (login, _) =>
+        {
+            authority = login.Authority;
+            throw new OperationCanceledException();
+        };
+
+        try
+        {
+            await connection.OpenAsync();
+        }
+        catch (SqlException) when (authority is not null)
+        {
+            // Stopped by the callback
+        }
+        return ParseTenant(authority);
+    }
+
+    /// <param name="authority">Such as https://login.windows.net/00000000-0000-0000-0000-000000000000</param>
+    /// <returns>Null if it ends with a general name, such as "common"</returns>
+    internal static string? ParseTenant(string? authority) =>
+        Guid.TryParse(authority?.TrimEnd('/').Split('/')[^1], out var tenant) ? tenant.ToString() : null;
+
     private async Task CleanupFailedConnection(SqlConnection? connection)
     {
         if (connection != null)
@@ -163,18 +192,12 @@ public class ConnectionManager : IConnectionManager, IDisposable
             ApplicationName = parameters.ApplicationName ?? BridgeConstants.DefaultApplicationName
         };
 
-        // A supplied access token is mutually exclusive with connection-string authentication modes.
-        if (string.IsNullOrWhiteSpace(parameters.AccessToken))
+        // An access token is mutually exclusive with connection-string authentication modes,
+        // and "Interactive" always uses one.
+        if (string.IsNullOrWhiteSpace(parameters.AccessToken) &&
+            parameters.Authentication != AuthenticationMethods.ActiveDirectoryInteractive)
         {
-            if (parameters.Authentication == AuthenticationMethods.ActiveDirectoryInteractive)
-            {
-                builder.Authentication = SqlAuthenticationMethod.ActiveDirectoryInteractive;
-                if (!string.IsNullOrEmpty(parameters.ClientId))
-                {
-                    builder.UserID = parameters.ClientId;
-                }
-            }
-            else if (parameters.Authentication == AuthenticationMethods.ActiveDirectoryDefault)
+            if (parameters.Authentication == AuthenticationMethods.ActiveDirectoryDefault)
             {
                 builder.Authentication = SqlAuthenticationMethod.ActiveDirectoryDefault;
             }

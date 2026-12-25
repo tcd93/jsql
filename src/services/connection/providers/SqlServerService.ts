@@ -218,8 +218,53 @@ export class SqlServerService extends ConnectionService {
       return false;
     }
     profile.trustServerCertificate = true;
-    await getService(ConnectionProfileService).saveTrust(profile);
+    await getService(ConnectionProfileService).updateSaved(profile, {
+      trustServerCertificate: true,
+    });
     return true;
+  }
+
+  private async sendLogin(
+    method: "getTenant" | "createConnection",
+    profile: SqlServerConnectionProfile,
+    params?: Record<string, unknown>,
+  ): Promise<ReturnPayload> {
+    const send = (): Promise<ReturnPayload | null> =>
+      this.bridgeClient.sendRequest(method, { ...profile, ...params });
+    let response = await send();
+    if (
+      response?.error?.code === "UNTRUSTED_CERTIFICATE" &&
+      (await this.askToTrustServer(profile))
+    ) {
+      response = await send();
+    }
+    if (!response) {
+      throw new Error("No response from bridge");
+    }
+    if (response.error) {
+      throw new Error(response.error.message);
+    }
+    return response;
+  }
+
+  /** The Microsoft Entra tenant that the server names during login */
+  private async getTenant(
+    profile: SqlServerConnectionProfile,
+  ): Promise<string | undefined> {
+    const response = await this.sendLogin("getTenant", profile);
+    const tenantId =
+      response.$type === "getTenant" ? response.tenantId : undefined;
+    this.logEntra(`${profile.host} uses tenant ${tenantId ?? "unknown"}`);
+    if (tenantId) {
+      await getService(ConnectionProfileService).updateSaved(profile, {
+        tenantId,
+      });
+    }
+    return tenantId;
+  }
+
+  private logEntra(message: string): void {
+    getService(OutputService).writeToOutput(`[Entra] ${message}`);
   }
 
   async createConnectionPool(
@@ -240,33 +285,23 @@ export class SqlServerService extends ConnectionService {
         password = await this.getPassword(passwordKey, profile);
       }
       if (profile.authentication === "Active Directory Interactive") {
+        // VS Code can't find the tenant, and refuses personal accounts without it
+        if (!profile.tenantId?.trim()) {
+          profile.tenantId = await this.getTenant(profile);
+        }
+        this.logEntra(`Signing in with tenant ${profile.tenantId ?? "unknown"}`);
         const credentials = await getVscodeSqlAccessToken(
           profile,
           vscode.authentication,
         );
         accessToken = credentials.accessToken;
       }
-      const connect = (): Promise<ReturnPayload | null> =>
-        this.bridgeClient.sendRequest("createConnection", {
-          connectionName,
-          ...profile,
-          password,
-          multipleActiveResultSets: this.allowsMultipleQueries(),
-          ...(accessToken ? { accessToken } : {}),
-        });
-      let response = await connect();
-      if (
-        response?.error?.code === "UNTRUSTED_CERTIFICATE" &&
-        (await this.askToTrustServer(profile))
-      ) {
-        response = await connect();
-      }
-      if (!response) {
-        throw new Error("No response from bridge");
-      }
-      if (response.$type === "createConnection" && response.error) {
-        throw new Error(response.error.message);
-      }
+      await this.sendLogin("createConnection", profile, {
+        connectionName,
+        password,
+        multipleActiveResultSets: this.allowsMultipleQueries(),
+        ...(accessToken ? { accessToken } : {}),
+      });
     } catch (err) {
       // Ask again next time: the password may be missing or wrong.
       this.passwords.delete(passwordKey);

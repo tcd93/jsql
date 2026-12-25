@@ -57,16 +57,8 @@ export interface SqlServerConnectionProfile extends _ConnectionProfile {
   applicationName?: string;
   applicationIntent?: "ReadWrite" | "ReadOnly";
 
-  /**
-   * Tenant ID for Azure AD authentication
-   * @todo VsCode extension does not currently return this value in connection string
-   */
+  /** Microsoft Entra tenant to sign in to. If empty, the server names it during login */
   tenantId?: string;
-  /**
-   * Client ID for Azure AD authentication
-   * @todo VsCode extension does not currently return this value in connection string
-   */
-  clientId?: string;
 }
 
 export interface PostgreSqlConnectionProfile extends _ConnectionProfile {

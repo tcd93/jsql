@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
   sendRequest: vi.fn(),
   showInputBox: vi.fn(),
   showWarningMessage: vi.fn(),
-  saveTrust: vi.fn(),
+  updateSaved: vi.fn(),
+  getToken: vi.fn(),
+  log: vi.fn(),
   settings: {},
 }));
 
@@ -30,9 +32,12 @@ vi.mock("vscode", () => ({
 }));
 vi.mock("../../services/index", () => ({
   getContext: () => ({ extensionPath: "" }),
-  getService: () => ({ saveTrust: mocks.saveTrust }),
+  getService: () => ({ updateSaved: mocks.updateSaved, writeToOutput: mocks.log }),
   ConnectionProfileService: undefined,
   OutputService: class {},
+}));
+vi.mock("../../auth/VscodeSqlAuthentication", () => ({
+  getVscodeSqlAccessToken: mocks.getToken,
 }));
 vi.mock("../../services/connection/index", () => ({
   ConnectionService: class {
@@ -133,6 +138,52 @@ describe("SqlServerService multiple queries", () => {
   });
 });
 
+describe("SqlServerService Microsoft Entra", () => {
+  const entra = {
+    ...profile,
+    authentication: "Active Directory Interactive",
+  } as const;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.getToken.mockImplementation(async ({ tenantId }) => ({
+      accessToken: `token of ${tenantId}`,
+    }));
+    mocks.sendRequest.mockImplementation(async (method) => ({
+      $type: method,
+      ...(method === "getTenant" && { tenantId: "server-tenant" }),
+    }));
+  });
+
+  it.each([undefined, ""])("signs in to the tenant that the server names (%j)", async (tenantId) => {
+    const unknown: SqlServerConnectionProfile = { ...entra, tenantId };
+    await new SqlServerService().createConnectionPool(unknown);
+
+    expect(mocks.getToken).toHaveBeenCalledOnce();
+    expect(mocks.sendRequest).toHaveBeenLastCalledWith(
+      "createConnection",
+      expect.objectContaining({ accessToken: "token of server-tenant" }),
+    );
+    expect(unknown.tenantId).toBe("server-tenant");
+    expect(mocks.updateSaved).toHaveBeenCalledExactlyOnceWith(unknown, {
+      tenantId: "server-tenant",
+    });
+    expect(JSON.stringify(mocks.log.mock.calls)).not.toContain("token of");
+  });
+
+  it("doesn't ask the server when the tenant is known", async () => {
+    await new SqlServerService().createConnectionPool({
+      ...entra,
+      tenantId: "mine",
+    });
+
+    expect(mocks.sendRequest).toHaveBeenCalledExactlyOnceWith(
+      "createConnection",
+      expect.objectContaining({ accessToken: "token of mine" }),
+    );
+  });
+});
+
 describe("SqlServerService certificate", () => {
   const own = { ...profile, password: "own" };
   const untrusted = {
@@ -154,7 +205,9 @@ describe("SqlServerService certificate", () => {
     await new SqlServerService().createConnectionPool(trusted);
 
     expect(trusted.trustServerCertificate).toBe(true);
-    expect(mocks.saveTrust).toHaveBeenCalledExactlyOnceWith(trusted);
+    expect(mocks.updateSaved).toHaveBeenCalledExactlyOnceWith(trusted, {
+      trustServerCertificate: true,
+    });
   });
 
   it("does not connect when the user declines", async () => {
@@ -162,7 +215,7 @@ describe("SqlServerService certificate", () => {
       new SqlServerService().createConnectionPool({ ...own }),
     ).rejects.toThrow("not trusted");
     expect(mocks.sendRequest).toHaveBeenCalledOnce();
-    expect(mocks.saveTrust).not.toHaveBeenCalled();
+    expect(mocks.updateSaved).not.toHaveBeenCalled();
   });
 
   it("does not offer it for strict encryption, which always verifies", async () => {

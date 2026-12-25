@@ -8,12 +8,17 @@ const mocks = vi.hoisted(() => ({
   picks: [] as string[],
   inputs: [] as (string | undefined)[],
   update: vi.fn(),
+  log: vi.fn(),
+  answer: undefined as string | undefined,
 }));
 
 vi.mock("vscode", () => ({
   Disposable: class {},
   ConfigurationTarget: { Global: 1 },
+  ProgressLocation: {},
   window: {
+    withProgress: (_: unknown, task: () => unknown) => task(),
+    showWarningMessage: async () => mocks.answer,
     showQuickPick: async (items: { label: string }[]) => {
       const label = mocks.picks.shift();
       return items.find((item) => item.label === label);
@@ -33,18 +38,33 @@ vi.mock("vscode", () => ({
 vi.mock("../../services/connection/ConnectionService", () => ({
   ConnectionService: undefined,
 }));
-vi.mock("../../services/index", () => ({ getService: vi.fn() }));
+vi.mock("../../services/index", () => ({
+  getService: () => ({
+    testConnection: async () => {
+      throw new Error("database is asleep");
+    },
+    dispose: vi.fn(),
+  }),
+}));
 
 const savePassword = vi.fn();
-const run = (signIn: string | undefined, inputs: (string | undefined)[]) => {
-  mocks.picks = ["SQL Server", ...(signIn ? [signIn] : []), "No"];
+const run = (
+  signIn: string | undefined,
+  inputs: (string | undefined)[],
+  test = "No",
+) => {
+  mocks.picks = ["SQL Server", ...(signIn ? [signIn] : []), test];
   mocks.inputs = ["mine", "server", "1433", "shop", ...inputs];
   return new ConnectionWizard(
     {
       loadProfiles: async () => [],
       savePassword,
     } as unknown as ConnectionProfileService,
-    { showInfo: vi.fn(), showError: vi.fn() } as unknown as OutputService,
+    {
+      showInfo: vi.fn(),
+      showError: vi.fn(),
+      writeToOutput: mocks.log,
+    } as unknown as OutputService,
   ).showWizard();
 };
 const entry = { name: "mine", host: "server", port: 1433, database: "shop" };
@@ -99,6 +119,21 @@ describe("ConnectionWizard sign-in for SQL Server", () => {
     expect(savePassword).toHaveBeenCalledWith(
       expect.objectContaining({ host: "server", username: "sa" }),
       " secret ",
+    );
+  });
+
+  it.each([
+    ["Save Anyway", 1],
+    ["Cancel", 0],
+    [undefined, 0], // closed
+  ])("after a failed test and %s, saves %i times", async (answer, saves) => {
+    mocks.answer = answer;
+    await run("Windows account", [], "Yes");
+
+    expect(mocks.update).toHaveBeenCalledTimes(saves);
+    expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
+      "Connection test failed: database is asleep",
+      "WARNING",
     );
   });
 

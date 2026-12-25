@@ -60,7 +60,6 @@ export class SqlServerFactory extends AbstractDatabaseFactory {
       sqlProfile.commandTimeout ?? "",
       sqlProfile.encrypt ?? "",
       sqlProfile.applicationIntent ?? "",
-      sqlProfile.clientId ?? "",
     ];
 
     return parts.join("|");

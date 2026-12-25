@@ -73,7 +73,7 @@ Choose **Create new connection...** in the connection picker. For SQL Server and
 - **Microsoft Entra**: your Microsoft account, with MFA if your company requires it
 - **Microsoft Entra Default**: an existing sign-in, such as the one of the Azure CLI (`az login`)
 
-If you are a guest in another company's Azure, set `tenantId` of the connection in the `jSql.providers` setting.
+For **Microsoft Entra**, JSQL asks the server which tenant it uses, so personal and guest accounts work too.
 
 ## Saved results
 

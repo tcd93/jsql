@@ -5,6 +5,14 @@ namespace SqlServerBridge.Tests;
 
 public class ConnectionManagerTests
 {
+    [Theory]
+    [InlineData("https://login.windows.net/7bd9ea83-0000-0000-0000-b923a5cfbb06", "7bd9ea83-0000-0000-0000-b923a5cfbb06")]
+    [InlineData("https://login.windows.net/7bd9ea83-0000-0000-0000-b923a5cfbb06/", "7bd9ea83-0000-0000-0000-b923a5cfbb06")]
+    [InlineData("https://login.windows.net/common", null)]
+    [InlineData(null, null)]
+    public void ParseTenant_FindsTenantInAuthority(string? authority, string? tenantId) =>
+        Assert.Equal(tenantId, ConnectionManager.ParseTenant(authority));
+
     [Fact]
     public void BuildConnectionString_WithActiveDirectoryInteractive_AppliesOptions()
     {
@@ -25,10 +33,8 @@ public class ConnectionManagerTests
         var result = ConnectionManager.BuildConnectionString(parameters);
         var builder = new SqlConnectionStringBuilder(result);
 
-        Assert.Equal(
-            SqlAuthenticationMethod.ActiveDirectoryInteractive,
-            builder.Authentication
-        );
+        // The keyword can't be combined with the callback that finds the tenant
+        Assert.Equal(SqlAuthenticationMethod.NotSpecified, builder.Authentication);
         Assert.Equal(
             "jsql-extension-test.database.windows.net",
             builder.DataSource
@@ -121,10 +127,7 @@ public class ConnectionManagerTests
 
         Assert.False(builder.MultipleActiveResultSets);
         Assert.Equal("sql.example.com", builder.DataSource);
-        Assert.Equal(
-            SqlAuthenticationMethod.ActiveDirectoryInteractive,
-            builder.Authentication
-        );
+        Assert.Equal(SqlAuthenticationMethod.NotSpecified, builder.Authentication);
     }
 
     [Theory]

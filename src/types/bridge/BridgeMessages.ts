@@ -11,6 +11,7 @@ export interface BridgeError {
 
 export type ReturnPayload =
   | CreateConnectionPayload
+  | GetTenantPayload
   | ExecuteQueryPayload
   | ExecuteStreamingQueryPayload
   | CloseConnectionPayload
@@ -20,6 +21,13 @@ export type ReturnPayload =
 export interface CreateConnectionPayload {
   $type: "createConnection";
   success: boolean;
+  error?: BridgeError;
+}
+
+export interface GetTenantPayload {
+  $type: "getTenant";
+  /** Empty if the server doesn't name one */
+  tenantId?: string;
   error?: BridgeError;
 }
 

@@ -101,16 +101,16 @@ describe("saved connections", () => {
     ]);
   });
 
-  it("remembers trust only for that connection", async () => {
+  it("saves what was found out only for that connection", async () => {
     const other = { ...local, name: "other" };
     mocks.settings = { 1: { SqlServer: [local, other], PostgreSQL: [local] } };
-    await new ConnectionProfileService().saveTrust({
-      ...local,
-      provider: "SqlServer",
-    } as ConnectionProfile);
+    await new ConnectionProfileService().updateSaved(
+      { ...local, provider: "SqlServer" } as ConnectionProfile,
+      { tenantId: "found" },
+    );
 
     expect(mocks.settings["1"]).toEqual({
-      SqlServer: [{ ...local, trustServerCertificate: true }, other],
+      SqlServer: [{ ...local, tenantId: "found" }, other],
       PostgreSQL: [local],
     });
   });
@@ -118,10 +118,10 @@ describe("saved connections", () => {
   it("reports settings that can't be changed", async () => {
     mocks.settings = { 1: { SqlServer: [local] } };
     mocks.update.mockRejectedValue(new Error("read-only"));
-    await new ConnectionProfileService().saveTrust({
-      ...local,
-      provider: "SqlServer",
-    } as ConnectionProfile);
+    await new ConnectionProfileService().updateSaved(
+      { ...local, provider: "SqlServer" } as ConnectionProfile,
+      { tenantId: "found" },
+    );
 
     expect(mocks.showError).toHaveBeenCalledWith(
       expect.stringContaining("read-only"),
