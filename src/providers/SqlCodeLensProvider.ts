@@ -65,6 +65,8 @@ export class SqlCodeLensProvider implements vscode.CodeLensProvider {
       .isMssqlExtensionAvailable()
       .then((available) => {
         this.mssqlAvailable = available;
+        // The lenses may be shown already, without "Custom Connection"
+        this.refresh();
       });
 
     // Register command for running queries from CodeLens

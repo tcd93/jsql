@@ -107,6 +107,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     return new DefaultEditorProvider(c.context);
   });
+  // Registers the CodeLenses, so don't wait until a connection or command needs it
+  container.get(BaseEditorProvider);
 }
 
 export function deactivate(): void {

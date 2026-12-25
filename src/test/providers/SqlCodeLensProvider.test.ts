@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("vscode", () => ({
   EventEmitter: class {
     event = vi.fn();
+    fire = vi.fn();
   },
   CodeLens: class {
     constructor(public range: unknown) {}
