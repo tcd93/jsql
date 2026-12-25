@@ -66,7 +66,14 @@ By default, a file runs one query at a time on SQL Server. Turn on `jSql.multipl
 
 ## Connections without the MSSQL extension
 
-Choose **Create new connection...** in the connection picker. For SQL Server and Azure SQL, you can sign in with a SQL login or your Windows account. For Microsoft Entra, connect through the MSSQL extension.
+Choose **Create new connection...** in the connection picker. For SQL Server and Azure SQL, choose how to sign in:
+
+- **SQL login**. The password is kept in VS Code's secret storage.
+- **Windows account**
+- **Microsoft Entra**: your Microsoft account, with MFA if your company requires it
+- **Microsoft Entra Default**: an existing sign-in, such as the one of the Azure CLI (`az login`)
+
+If you are a guest in another company's Azure, set `tenantId` of the connection in the `jSql.providers` setting.
 
 ## Saved results
 

@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
-import { ConnectionProfile, DatabaseProvider } from "../types";
+import {
+  ConnectionProfile,
+  DatabaseProvider,
+  SqlServerConnectionProfile,
+} from "../types";
 import { ConnectionService } from "./connection/ConnectionService";
 import { ConnectionProfileService } from "./ConnectionProfileService";
 import { OutputService } from "./OutputService";
@@ -9,6 +13,31 @@ export interface ConnectionWizardResult {
   profile: ConnectionProfile;
   saved: boolean;
 }
+
+const SQL_SERVER_SIGN_INS: (vscode.QuickPickItem & {
+  authentication: SqlServerConnectionProfile["authentication"];
+})[] = [
+  {
+    label: "SQL login",
+    detail: "Username and password of the server",
+    authentication: "Sql Password",
+  },
+  {
+    label: "Windows account",
+    detail: "The account you are signed in to Windows with",
+    authentication: "Integrated Security",
+  },
+  {
+    label: "Microsoft Entra",
+    detail: "Sign in with your Microsoft account in VS Code, supports MFA",
+    authentication: "Active Directory Interactive",
+  },
+  {
+    label: "Microsoft Entra Default",
+    detail: "Use an existing sign-in, such as the one of the Azure CLI (az login)",
+    authentication: "Active Directory Default",
+  },
+];
 
 export class ConnectionWizard extends vscode.Disposable {
   constructor(
@@ -131,7 +160,11 @@ export class ConnectionWizard extends vscode.Disposable {
    */
   private async collectConnectionDetails(
     provider: DatabaseProvider
-  ): Promise<Omit<ConnectionProfile, "provider"> | undefined> {
+  ): Promise<
+    | (Omit<ConnectionProfile, "provider"> &
+        Pick<SqlServerConnectionProfile, "authentication">)
+    | undefined
+  > {
     // Get existing connections to check for duplicates
     const existingConnections = await this.profileService.loadProfiles();
 
@@ -224,20 +257,51 @@ export class ConnectionWizard extends vscode.Disposable {
       return undefined;
     }
 
-    // Username (optional for some providers)
-    const username = await vscode.window.showInputBox({
-      prompt: "Enter username (optional for integrated authentication)",
-      placeHolder: "username",
-    });
+    // Sign-in method
+    let authentication: SqlServerConnectionProfile["authentication"];
+    if (provider === DatabaseProvider.SqlServer) {
+      const signIn = await vscode.window.showQuickPick(SQL_SERVER_SIGN_INS, {
+        placeHolder: "How do you want to sign in?",
+      });
+      if (!signIn) {
+        return undefined;
+      }
+      authentication = signIn.authentication;
+    }
+    const isEntra = authentication === "Active Directory Interactive";
+
+    // Username
+    let username: string | undefined;
+    if (
+      authentication !== "Integrated Security" &&
+      authentication !== "Active Directory Default"
+    ) {
+      username = await vscode.window.showInputBox({
+        prompt: isEntra
+          ? "Enter your email. Leave empty to choose an account when you sign in"
+          : "Enter username",
+        placeHolder: isEntra ? "you@example.com" : "username",
+        validateInput: (value) =>
+          authentication === "Sql Password" && !value.trim()
+            ? "Username is required"
+            : null,
+      });
+      if (username === undefined) {
+        return undefined;
+      }
+    }
 
     // Password (only if username provided)
     let password: string | undefined;
-    if (username?.trim()) {
+    if (username?.trim() && !isEntra) {
       password = await vscode.window.showInputBox({
         prompt: "Enter password",
         placeHolder: "password",
         password: true,
       });
+      if (password === undefined) {
+        return undefined;
+      }
     }
 
     return {
@@ -245,8 +309,9 @@ export class ConnectionWizard extends vscode.Disposable {
       host: host.trim(),
       port,
       database: database.trim() || undefined,
-      username: username?.trim() ?? undefined,
+      username: username?.trim(),
       password,
+      authentication,
     };
   }
 
@@ -313,7 +378,7 @@ export class ConnectionWizard extends vscode.Disposable {
             errorMessage.includes("authentication")
           ) {
             userFriendlyError =
-              "Authentication failed - check username and password";
+              `Authentication failed - ${errorMessage}`;
           } else if (
             errorMessage.includes("network") ||
             errorMessage.includes("host")
@@ -393,12 +458,14 @@ export class ConnectionWizard extends vscode.Disposable {
       if (profile.database) {
         connectionEntry.database = profile.database;
       }
-      // Set if the user trusted the server in the connection test
-      if (
-        profile.provider === DatabaseProvider.SqlServer &&
-        profile.trustServerCertificate
-      ) {
-        connectionEntry.trustServerCertificate = true;
+      if (profile.provider === DatabaseProvider.SqlServer) {
+        if (profile.authentication) {
+          connectionEntry.authentication = profile.authentication;
+        }
+        // Set if the user trusted the server in the connection test
+        if (profile.trustServerCertificate) {
+          connectionEntry.trustServerCertificate = true;
+        }
       }
       if (profile.password !== undefined) {
         await this.profileService.savePassword(profile, profile.password);

@@ -86,6 +86,8 @@ export class ConnectionProfileService extends vscode.Disposable {
               port: connection.port,
               database: connection.database,
               username: connection.username,
+              authentication: connection.authentication,
+              tenantId: connection.tenantId,
               serverSPN: connection.serverSPN,
               encrypt: parseEncryptOption(connection.encrypt),
               trustServerCertificate: connection.trustServerCertificate,

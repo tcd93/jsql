@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { ConnectionProfile, AggregationResult, QueryStatus } from "../types";
+import { AggregationResult, ConnectionProfile, DatabaseProvider, QueryStatus } from "../types";
 import {
   MessageService,
   OutputService,
@@ -155,7 +155,14 @@ export class StatusBarService extends vscode.Disposable {
   private async withPassword(
     connection: ConnectionProfile
   ): Promise<ConnectionProfile | undefined> {
-    if (!connection.username || connection.password !== undefined) {
+    const isEntra =
+      connection.provider === DatabaseProvider.SqlServer &&
+      connection.authentication?.startsWith("Active Directory");
+    if (
+      !connection.username ||
+      connection.password !== undefined ||
+      isEntra
+    ) {
       return connection;
     }
     const password = await vscode.window.showInputBox({

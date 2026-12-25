@@ -88,6 +88,8 @@ describe("saved connections", () => {
     const options = {
       database: "shop",
       serverSPN: "MSSQLSvc/pc",
+      authentication: "Active Directory Interactive",
+      tenantId: "tenant",
       trustServerCertificate: true,
     };
     mocks.settings = {
