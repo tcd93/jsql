@@ -1,4 +1,11 @@
-import { Pool, PoolClient, PoolConfig, QueryResult, types } from "pg";
+import {
+  Connection,
+  Pool,
+  PoolClient,
+  PoolConfig,
+  QueryResult,
+  types,
+} from "pg";
 import QueryStream from "pg-query-stream";
 import * as vscode from "vscode";
 import {
@@ -6,7 +13,20 @@ import {
   StreamingCallbacks,
   PostgreSqlConnectionProfile,
 } from "../../../types";
+import { ConnectionProfileService, getService } from "../../index";
+import { askToTrustServer } from "../askToTrustServer";
 import { ConnectionService } from "../index";
+
+// Parts of the driver that its types leave out
+interface CancelKey {
+  processID: number;
+  secretKey: number;
+}
+interface CancelConnection extends NodeJS.EventEmitter {
+  connect(port: number | undefined, host: string | undefined): void;
+  requestSsl(): void;
+  cancel(processID: number, secretKey: number): void;
+}
 
 interface PostgresColumnMetadata {
   name: string;
@@ -15,6 +35,17 @@ interface PostgresColumnMetadata {
   dataTypeModifier: number;
   format: string;
 }
+
+// The certificate is self-signed, from an unknown issuer, expired or for another host
+const UNTRUSTED_CERTIFICATE_CODES = new Set([
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "CERT_HAS_EXPIRED",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
 
 // bool, int2, int4, oid, float4, float8 and timestamptz
 const PARSED_TYPE_IDS = new Set([16, 21, 23, 26, 700, 701, 1184]);
@@ -64,6 +95,12 @@ export class PostgresService extends ConnectionService {
 
     try {
       const pool = new Pool(this.getConnectionConfig(profile));
+      // The server closed a connection. A running query reports that itself, and the pool opens a
+      // new one when needed. The pool only passes on the errors of the ones that aren't in use
+      const onLost = (error: Error): void =>
+        console.warn(`Lost a connection of ${connectionName}:`, error);
+      pool.on("error", onLost);
+      pool.on("connect", (client) => client.on("error", onLost));
 
       // Test the connection
       const client = await pool.connect();
@@ -85,55 +122,41 @@ export class PostgresService extends ConnectionService {
         `Error creating connection pool for ${connectionName}:`,
         err
       );
-      throw err;
+      const { code, message } = err as { code?: string; message: string };
+      if (
+        UNTRUSTED_CERTIFICATE_CODES.has(code ?? "") &&
+        (await askToTrustServer(profile))
+      ) {
+        return this.createConnectionPool(profile, context);
+      }
+      const isPasswordMissing = message.startsWith("SASL: ") &&
+        message.includes("client password must be");
+      // 28P01: the password is wrong
+      if (isPasswordMissing || code === "28P01") {
+        await getService(ConnectionProfileService).forgetPassword(profile);
+      }
+      throw isPasswordMissing
+        ? new Error(`${profile.host} requires a password. Choose the connection again to enter it.`)
+        : err;
     }
   }
 
-  private getConnectionConfig(params: PostgreSqlConnectionProfile): PoolConfig {
-    // If a connection string is provided, use it directly
-    if (params.connectionString) {
-      return {
-        connectionString: params.connectionString,
-        connectionTimeoutMillis: (params.connectTimeout ?? 60) * 1000,
-        statement_timeout:
-          (params.statementTimeout ?? params.commandTimeout ?? 0) * 1000,
-        query_timeout: params.queryTimeout ?? 0,
-        max: params.maxPoolSize ?? 10,
-        min: params.minPoolSize ?? 1,
-        idleTimeoutMillis: params.idleTimeoutMillis ?? 60000,
-        application_name: params.applicationName ?? "jsql-extension",
-        keepAlive: params.keepAlive ?? true,
-        keepAliveInitialDelayMillis: params.keepAliveInitialDelayMillis ?? 0,
-      };
-    }
-
-    const config: PoolConfig = {
-      host: params.host,
-      port: params.port,
-      database: params.database,
-      user: params.username,
-      password: params.password,
-      connectionTimeoutMillis: (params.connectTimeout ?? 60) * 1000,
-      statement_timeout:
-        (params.statementTimeout ?? params.commandTimeout ?? 0) * 1000,
-      query_timeout: params.queryTimeout ?? 0,
-      max: params.maxPoolSize ?? 10,
-      min: params.minPoolSize ?? 1,
-      idleTimeoutMillis: params.idleTimeoutMillis ?? 60000,
-      application_name: params.applicationName ?? "jsql-extension",
-      keepAlive: params.keepAlive ?? true,
-      keepAliveInitialDelayMillis: params.keepAliveInitialDelayMillis ?? 0,
+  private getConnectionConfig(profile: PostgreSqlConnectionProfile): PoolConfig {
+    return {
+      host: profile.host,
+      port: profile.port,
+      database: profile.database,
+      user: profile.username,
+      password: profile.password,
+      ssl: profile.ssl && {
+        rejectUnauthorized: !profile.trustServerCertificate,
+      },
+      connectionTimeoutMillis: 60_000,
+      min: 1,
+      idleTimeoutMillis: 60_000,
+      application_name: "jsql-extension",
+      keepAlive: true,
     };
-
-    // Handle SSL configuration
-    if (params.ssl) {
-      config.ssl =
-        params.rejectUnauthorized === false
-          ? { rejectUnauthorized: false }
-          : true;
-    }
-
-    return config;
   }
 
   async executeQuery(
@@ -174,97 +197,112 @@ export class PostgresService extends ConnectionService {
       throw new Error(`No pool found for connection: ${connectionName}`);
     }
 
-    let client: PoolClient | null = null;
-    let stream: QueryStream | null = null;
-    let totalRowsSoFar = 0;
-    let schemaEmitted = false;
-
+    let client: PoolClient;
     try {
       client = await pool.connect();
-
-      // Create a QueryStream for streaming results
-      const queryStream = new QueryStream(query, [], {
-        rowMode: "array",
-        types: resultTypes,
-      });
-
-      stream = client.query(queryStream);
-
-      // Listen for data (rows)
-      stream.on("data", (row: unknown[]) => {
-        // Emit schema on first row if not already emitted
-        if (!schemaEmitted && stream?._result?.fields) {
-          const schema = this.extractPostgresSchemaFromFields(
-            stream._result.fields
-          );
-          callbacks.onSchema(schema);
-          schemaEmitted = true;
-        }
-
-        totalRowsSoFar++;
-
-        callbacks.onData({
-          rows: [row],
-          batchNumber: 0,
-          totalRowsSoFar,
-        });
-      });
-
-      // Listen for end
-      stream.on("end", () => {
-        // If no rows were returned, we need to emit schema from the result
-        if (!schemaEmitted && stream?._result?.fields) {
-          const schema = this.extractPostgresSchemaFromFields(
-            stream._result.fields
-          );
-          callbacks.onSchema(schema);
-        }
-
-        callbacks.onComplete({
-          totalRows: totalRowsSoFar,
-          totalBatches: 1,
-          affectedRows: stream?._result?.rowCount
-            ? [stream._result.rowCount]
-            : undefined,
-        });
-        if (client) {
-          client.release();
-        }
-      });
-
-      // Listen for errors
-      stream.on("error", (err: Error) => {
-        console.error(err);
-        const errorMessage = this.formatPostgresError(err);
-        callbacks.onError(errorMessage);
-        if (client) {
-          client.release();
-        }
-      });
-
-      // Return cancel function
-      return () => {
-        if (stream) {
-          stream.destroy();
-          stream = null;
-        }
-        if (client) {
-          client.release();
-          client = null;
-        }
-      };
     } catch (err) {
-      console.error(err);
-      const errorMessage = this.formatPostgresError(err);
-      callbacks.onError(errorMessage);
-      if (client) {
-        client.release();
-      }
-
+      callbacks.onError(this.formatPostgresError(err));
       return () => {
         // no-op
       };
     }
+
+    const stream = client.query(
+      new QueryStream(query, [], {
+        rowMode: "array",
+        types: resultTypes,
+        batchSize: 1000,
+        highWaterMark: 1000,
+      })
+    );
+    let totalRowsSoFar = 0;
+    let schemaEmitted = false;
+    let rows: unknown[][] = [];
+    let isDone = false;
+
+    const emitSchema = (): void => {
+      if (!schemaEmitted && stream._result?.fields) {
+        schemaEmitted = true;
+        callbacks.onSchema(
+          this.extractPostgresSchemaFromFields(stream._result.fields)
+        );
+      }
+    };
+    const flush = (): void => {
+      if (isDone || rows.length === 0) {
+        return;
+      }
+      callbacks.onData({ rows, batchNumber: 0, totalRowsSoFar });
+      rows = [];
+    };
+    /** @returns false if the query already ended, as its connection can only be released once */
+    const finish = (release = (): void => client.release()): boolean => {
+      if (isDone) {
+        return false;
+      }
+      isDone = true;
+      client.off("error", onError);
+      release();
+      return true;
+    };
+
+    stream.on("data", (row: unknown[]) => {
+      emitSchema();
+      totalRowsSoFar++;
+      // Rows that arrive together go out as one message
+      if (rows.push(row) === 1) {
+        setImmediate(flush);
+      }
+    });
+    stream.on("end", () => {
+      emitSchema();
+      flush();
+      if (finish()) {
+        callbacks.onComplete({
+          totalRows: totalRowsSoFar,
+          totalBatches: 1,
+          affectedRows: stream._result?.rowCount
+            ? [stream._result.rowCount]
+            : undefined,
+        });
+      }
+    });
+    const onError = (err: Error): void => {
+      flush();
+      if (finish()) {
+        console.error(err);
+        callbacks.onError(this.formatPostgresError(err));
+      }
+    };
+    stream.on("error", onError);
+    // The stream doesn't report a lost connection
+    client.on("error", onError);
+
+    return () => {
+      finish(() => this.cancelOnServer(client, profile));
+    };
+  }
+
+  /**
+   * Closing the connection alone doesn't stop the query on the server. This sends PostgreSQL's own
+   * cancel message, as pg_cancel_backend doesn't work behind a pooler, which hides the real process
+   */
+  private cancelOnServer(
+    client: PoolClient,
+    profile: PostgreSqlConnectionProfile
+  ): void {
+    const { processID, secretKey } = client as unknown as CancelKey;
+    const { ssl, host, port } = this.getConnectionConfig(profile);
+    const connection = new Connection({ ssl }) as unknown as CancelConnection;
+    connection.on("error", (error) =>
+      console.error("Failed to cancel the query:", error)
+    );
+    const send = (): void => connection.cancel(processID, secretKey);
+    connection.on("connect", ssl ? (): void => connection.requestSsl() : send);
+    connection.on("sslconnect", send);
+    // The server closes it once it has the message. Before that, a pooler still needs the client
+    connection.on("end", () => client.release(true));
+    connection.connect(port, host);
   }
 
   private extractPostgresSchema(

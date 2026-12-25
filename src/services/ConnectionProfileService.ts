@@ -92,6 +92,7 @@ export class ConnectionProfileService extends vscode.Disposable {
               serverSPN: connection.serverSPN,
               encrypt: parseEncryptOption(connection.encrypt),
               trustServerCertificate: connection.trustServerCertificate,
+              ssl: connection.ssl,
             } as ConnectionProfile;
             profile.password = await getContext().secrets.get(
               this.getPasswordKey(profile),
@@ -115,6 +116,11 @@ export class ConnectionProfileService extends vscode.Disposable {
     password: string,
   ): Promise<void> {
     await getContext().secrets.store(this.getPasswordKey(connection), password);
+  }
+
+  /** Do this when the server refused it, so that JSQL asks for it again */
+  public async forgetPassword(profile: ConnectionProfile): Promise<void> {
+    await getContext().secrets.delete(this.getPasswordKey(profile));
   }
 
   /** Remember in the settings what was found out while connecting. Does nothing for a connection of MSSQL */

@@ -38,33 +38,16 @@ export class PostgresFactory extends AbstractDatabaseFactory {
     return this.queryBuilder;
   }
 
-  /**
-   * Generates a cache key specific to PostgreSQL connections.
-   * Includes provider-specific fields like connection string.
-   */
   protected getCacheKey(profile: ConnectionProfile): string {
-    const pgProfile = profile as import("../../types").PostgreSqlConnectionProfile;
-    
-    const parts = [
+    return [
       profile.provider,
       profile.host,
       profile.port,
       profile.database ?? "",
       profile.username ?? "",
       profile.password ?? "",
-    ];
-
-    // Normalize connection string if provided
-    if (pgProfile.connectionString) {
-      const normalizedConnectionString = this.normalizeConnectionString(
-        pgProfile.connectionString
-      );
-      parts.push(normalizedConnectionString);
-    } else {
-      parts.push("");
-    }
-
-    return parts.join("|");
+      "ssl" in profile && profile.ssl,
+    ].join("|");
   }
 }
 

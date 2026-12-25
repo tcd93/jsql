@@ -48,14 +48,8 @@ vi.mock("../../services/index", () => ({
 }));
 
 const savePassword = vi.fn();
-const run = (
-  signIn: string | undefined,
-  inputs: (string | undefined)[],
-  test = "No",
-) => {
-  mocks.picks = ["SQL Server", ...(signIn ? [signIn] : []), test];
-  mocks.inputs = ["mine", "server", "1433", "shop", ...inputs];
-  return new ConnectionWizard(
+const createWizard = () =>
+  new ConnectionWizard(
     {
       loadProfiles: async () => [],
       savePassword,
@@ -65,7 +59,15 @@ const run = (
       showError: vi.fn(),
       writeToOutput: mocks.log,
     } as unknown as OutputService,
-  ).showWizard();
+  );
+const run = (
+  signIn: string | undefined,
+  inputs: (string | undefined)[],
+  test = "No",
+) => {
+  mocks.picks = ["SQL Server", ...(signIn ? [signIn] : []), test];
+  mocks.inputs = ["mine", "server", "1433", "shop", ...inputs];
+  return createWizard().showWizard();
 };
 const entry = { name: "mine", host: "server", port: 1433, database: "shop" };
 
@@ -134,6 +136,18 @@ describe("ConnectionWizard sign-in for SQL Server", () => {
     expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
       "Connection test failed: database is asleep",
       "WARNING",
+    );
+  });
+
+  it("saves that a PostgreSQL server needs SSL", async () => {
+    mocks.picks = ["PostgreSQL", "SSL", "No"];
+    mocks.inputs = ["mine", "server", "5432", "shop", ""];
+    await createWizard().showWizard();
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      "providers",
+      { PostgreSQL: [{ ...entry, port: 5432, ssl: true }] },
+      1,
     );
   });
 

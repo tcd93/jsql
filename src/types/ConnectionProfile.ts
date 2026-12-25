@@ -63,33 +63,8 @@ export interface SqlServerConnectionProfile extends _ConnectionProfile {
 
 export interface PostgreSqlConnectionProfile extends _ConnectionProfile {
   provider: DatabaseProvider.PostgreSQL;
-  /**
-   * If provided, this connection string will be used directly instead of building one from the other parameters
-   */
-  connectionString?: string;
-
-  // PostgreSQL specific connection options
-  connectTimeout?: number;
-  commandTimeout?: number;
-  /** Enable SSL/TLS connection */
+  /** Most cloud servers require it */
   ssl?: boolean;
-  /** Reject unauthorized SSL certificates (only applies if ssl is true) */
-  rejectUnauthorized?: boolean;
-  pooling?: boolean;
-  minPoolSize?: number;
-  maxPoolSize?: number;
-  applicationName?: string;
-
-  /** Keep alive settings */
-  keepAlive?: boolean;
-  keepAliveInitialDelayMillis?: number;
-
-  /** Statement timeout in seconds (0 = no timeout) */
-  statementTimeout?: number;
-
-  /** Query timeout in milliseconds (0 = no timeout) */
-  queryTimeout?: number;
-
-  /** Idle timeout for connections in the pool */
-  idleTimeoutMillis?: number;
+  /** Only applies if ssl is true */
+  trustServerCertificate?: boolean;
 }

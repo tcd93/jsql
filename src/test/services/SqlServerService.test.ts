@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   showInputBox: vi.fn(),
   showWarningMessage: vi.fn(),
   updateSaved: vi.fn(),
+  forgetPassword: vi.fn(),
   getToken: vi.fn(),
   log: vi.fn(),
   settings: {},
@@ -32,7 +33,11 @@ vi.mock("vscode", () => ({
 }));
 vi.mock("../../services/index", () => ({
   getContext: () => ({ extensionPath: "" }),
-  getService: () => ({ updateSaved: mocks.updateSaved, writeToOutput: mocks.log }),
+  getService: () => ({
+    updateSaved: mocks.updateSaved,
+    forgetPassword: mocks.forgetPassword,
+    writeToOutput: mocks.log,
+  }),
   ConnectionProfileService: undefined,
   OutputService: class {},
 }));
@@ -136,6 +141,19 @@ describe("SqlServerService multiple queries", () => {
       ["server-mars", true],
     ]);
   });
+});
+
+it("forgets a saved password that the server refuses", async () => {
+  mocks.sendRequest.mockResolvedValue({
+    $type: "createConnection",
+    error: { code: "LOGIN_FAILED", message: "Login failed" },
+  });
+  const own = { ...profile, password: "wrong" };
+
+  await expect(new SqlServerService().createConnectionPool(own)).rejects.toThrow(
+    "Login failed",
+  );
+  expect(mocks.forgetPassword).toHaveBeenCalledExactlyOnceWith(own);
 });
 
 describe("SqlServerService Microsoft Entra", () => {

@@ -17,6 +17,7 @@ import {
   getService,
   OutputService,
 } from "../../index";
+import { askToTrustServer } from "../askToTrustServer";
 import { SqlServerBridgeClient } from "../bridge/SqlServerBridgeClient";
 import { ConnectionService } from "../index";
 
@@ -194,36 +195,6 @@ export class SqlServerService extends ConnectionService {
     return this.allowsMultipleQueries() ? `${name}-mars` : name;
   }
 
-  /**
-   * Servers without a certificate of their own, such as most local ones, can't be verified
-   */
-  private async askToTrustServer(
-    profile: SqlServerConnectionProfile,
-  ): Promise<boolean> {
-    // Strict encryption always verifies the certificate
-    if (profile.trustServerCertificate || profile.encrypt === "Strict") {
-      return false;
-    }
-    const trust = "Trust This Server";
-    const answer = await vscode.window.showWarningMessage(
-      `JSQL can't verify the certificate of "${profile.host}".`,
-      {
-        modal: true,
-        detail:
-          "This is normal for a local or test server. Otherwise, someone could be pretending to be this server to get your password and data.",
-      },
-      trust,
-    );
-    if (answer !== trust) {
-      return false;
-    }
-    profile.trustServerCertificate = true;
-    await getService(ConnectionProfileService).updateSaved(profile, {
-      trustServerCertificate: true,
-    });
-    return true;
-  }
-
   private async sendLogin(
     method: "getTenant" | "createConnection",
     profile: SqlServerConnectionProfile,
@@ -234,7 +205,7 @@ export class SqlServerService extends ConnectionService {
     let response = await send();
     if (
       response?.error?.code === "UNTRUSTED_CERTIFICATE" &&
-      (await this.askToTrustServer(profile))
+      (await askToTrustServer(profile))
     ) {
       response = await send();
     }
@@ -242,6 +213,9 @@ export class SqlServerService extends ConnectionService {
       throw new Error("No response from bridge");
     }
     if (response.error) {
+      if (response.error.code === "LOGIN_FAILED") {
+        await getService(ConnectionProfileService).forgetPassword(profile);
+      }
       throw new Error(response.error.message);
     }
     return response;

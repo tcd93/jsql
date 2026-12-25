@@ -75,6 +75,8 @@ Choose **Create new connection...** in the connection picker. For SQL Server and
 
 For **Microsoft Entra**, JSQL asks the server which tenant it uses, so personal and guest accounts work too.
 
+For PostgreSQL, choose **SSL** if the server is not on your own computer. Most cloud servers require it. For a connection you already have, set `"ssl": true` in the `jSql.providers` setting.
+
 ## Saved results
 
 > **Results are saved to your disk without encryption.** If you work with sensitive data, turn this off with `jSql.saveResults.enabled`.

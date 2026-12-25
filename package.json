@@ -2,7 +2,7 @@
   "name": "jsql-extension",
   "displayName": "JSQL Editor",
   "description": "Advanced SQL editor with SQL Server integration",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "publisher": "jiiyung",
   "repository": {
     "type": "git",
@@ -238,7 +238,12 @@
                   "trustServerCertificate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "SQL Server only. Connect even if the certificate of the server can't be verified, such as for a local server"
+                    "description": "Connect even if the certificate of the server can't be verified, such as for a local server"
+                  },
+                  "ssl": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "PostgreSQL only. Encrypt the connection. Most cloud servers require it"
                   },
                   "serverSPN": {
                     "type": "string",

@@ -37,6 +37,8 @@ public class CreateConnectionHandler(IConnectionManager connectionManager) : IRe
         exception is SqlException { Number: -2146893019 or -2146893016 or -2146893022 }
             or SqlException { InnerException: AuthenticationException }
             ? BridgeErrorCode.UNTRUSTED_CERTIFICATE
-            : BridgeErrorCode.CREATE_CONNECTION_ERROR;
+            : exception is SqlException { Number: 18456 }
+                ? BridgeErrorCode.LOGIN_FAILED
+                : BridgeErrorCode.CREATE_CONNECTION_ERROR;
 }
 

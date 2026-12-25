@@ -84,28 +84,6 @@ export abstract class AbstractDatabaseFactory extends vscode.Disposable {
   }
 
   /**
-   * Normalizes a connection string by removing the ApplicationName parameter.
-   *
-   * The MSSQL extension sets different ApplicationName values based on connection context:
-   * - "vscode-mssql-Query" for query execution contexts (getCurrentConnection)
-   * - "vscode-mssql-GeneralConnection-languageService" for general/language service connections (showConnectionPopup)
-   *
-   * Since ApplicationName is metadata used for connection tracking/identification and doesn't
-   * affect connection identity (same server, credentials, database), we normalize it out to
-   * ensure profiles connecting to the same database with the same credentials generate the
-   * same cache key and share the same service instance.
-   */
-  protected normalizeConnectionString(connectionString: string): string {
-    return connectionString
-      .split(";")
-      .filter((param) => {
-        const key = param.split("=")[0]?.trim().toLowerCase();
-        return key && key !== "application name";
-      })
-      .join(";");
-  }
-
-  /**
    * Disposes all factories and clears the factory cache and registry.
    * This should be called when the extension is deactivated.
    */

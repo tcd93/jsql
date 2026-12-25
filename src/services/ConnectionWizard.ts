@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import {
   ConnectionProfile,
   DatabaseProvider,
+  PostgreSqlConnectionProfile,
   SqlServerConnectionProfile,
 } from "../types";
 import { ConnectionService } from "./connection/ConnectionService";
@@ -163,7 +164,8 @@ export class ConnectionWizard extends vscode.Disposable {
     provider: DatabaseProvider
   ): Promise<
     | (Omit<ConnectionProfile, "provider"> &
-        Pick<SqlServerConnectionProfile, "authentication">)
+        Pick<SqlServerConnectionProfile, "authentication"> &
+        Pick<PostgreSqlConnectionProfile, "ssl">)
     | undefined
   > {
     // Get existing connections to check for duplicates
@@ -258,6 +260,29 @@ export class ConnectionWizard extends vscode.Disposable {
       return undefined;
     }
 
+    let ssl: boolean | undefined;
+    if (provider === DatabaseProvider.PostgreSQL) {
+      const encryption = await vscode.window.showQuickPick(
+        [
+          {
+            label: "SSL",
+            detail: "Most cloud servers require it",
+            ssl: true,
+          },
+          {
+            label: "No encryption",
+            detail: "Only for a server on this computer or a trusted network",
+            ssl: undefined,
+          },
+        ],
+        { placeHolder: "How do you want to connect?" }
+      );
+      if (!encryption) {
+        return undefined;
+      }
+      ssl = encryption.ssl;
+    }
+
     // Sign-in method
     let authentication: SqlServerConnectionProfile["authentication"];
     if (provider === DatabaseProvider.SqlServer) {
@@ -313,6 +338,7 @@ export class ConnectionWizard extends vscode.Disposable {
       username: username?.trim(),
       password,
       authentication,
+      ssl,
     };
   }
 
@@ -382,15 +408,6 @@ export class ConnectionWizard extends vscode.Disposable {
           ) {
             userFriendlyError =
               `Authentication failed - ${errorMessage}`;
-          } else if (
-            errorMessage.includes("network") ||
-            errorMessage.includes("host")
-          ) {
-            userFriendlyError =
-              "Cannot reach server - check host and network connectivity";
-          } else if (errorMessage.includes("port")) {
-            userFriendlyError =
-              "Cannot connect to port - check port number and firewall settings";
           }
 
           return {
@@ -469,10 +486,16 @@ export class ConnectionWizard extends vscode.Disposable {
         if (profile.tenantId) {
           connectionEntry.tenantId = profile.tenantId;
         }
-        // Set if the user trusted the server in the connection test
-        if (profile.trustServerCertificate) {
-          connectionEntry.trustServerCertificate = true;
-        }
+      }
+      if ("ssl" in profile && profile.ssl) {
+        connectionEntry.ssl = true;
+      }
+      // Set if the user trusted the server in the connection test
+      if (
+        "trustServerCertificate" in profile &&
+        profile.trustServerCertificate
+      ) {
+        connectionEntry.trustServerCertificate = true;
       }
       if (profile.password !== undefined) {
         await this.profileService.savePassword(profile, profile.password);
